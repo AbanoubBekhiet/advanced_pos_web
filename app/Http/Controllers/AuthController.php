@@ -9,6 +9,8 @@ use App\Models\Setting;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class AuthController extends Controller
 {
@@ -19,18 +21,61 @@ class AuthController extends Controller
         return Inertia::render('auth/login');
     }
     
+    private function findUserForLogin(string $identifier, string $password): ?User
+    {
+        $identifier = trim($identifier);
+        if ($identifier === '') {
+            return null;
+        }
+        $normalized = preg_replace('/\s+/', '', $identifier);
+
+        $candidates = collect();
+
+        $byEmail = User::where('email', $identifier)->first();
+        if ($byEmail) {
+            $candidates->push($byEmail);
+        }
+
+        if (!str_contains($identifier, '@')) {
+            $byPhoneOrName = User::where('name', $identifier)
+                ->orWhereHas('profile', function ($q) use ($identifier, $normalized) {
+                    $q->where('phone_number', $identifier)
+                      ->orWhere('phone_number', $normalized);
+                })
+                ->orWhereHas('staffMember', function ($q) use ($identifier, $normalized) {
+                    $q->where('phone', $identifier)
+                      ->orWhere('phone', $normalized);
+                })
+                ->get();
+            $candidates = $candidates->merge($byPhoneOrName);
+
+            $adminPhones = array_filter([
+                preg_replace('/\s+/', '', (string) Setting::get('phone1', '')),
+                preg_replace('/\s+/', '', (string) Setting::get('phone2', '')),
+            ]);
+            if (in_array($normalized, $adminPhones, true)) {
+                $candidates = $candidates->merge(User::where('role', 'admin')->get());
+            }
+        }
+
+        foreach ($candidates->unique('id') as $candidate) {
+            if ($candidate->password && Hash::check($password, $candidate->password)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
     public function login(Request $request){
         $request->validate([
             'email'    => 'required|string',
             'password' => 'required|string',
         ]);
-        
-        $user = User::where('email', $request->email)->first();
-        if (!$user && strpos($request->email, '@') === false) {
-            $user = User::where('name', $request->email)->first();
-        }
 
-        if($user && Hash::check($request->password, $user->password)){
+        $user = $this->findUserForLogin($request->email, $request->password);
+
+        if($user){
             Auth::login($user);
             return redirect()->route('dashboard')->with('success', 'تم تسجيل الدخول بنجاح');
         }
@@ -66,7 +111,7 @@ class AuthController extends Controller
             'name'         => 'required|string|max:100',
             'email'        => 'required|string|email|max:150|unique:users',
             'password'     => 'required|string|min:6|confirmed',
-        ]);
+        ], $this->arabicValidationMessages());
 
         // Create Admin User
         $user = User::create([
@@ -98,52 +143,71 @@ class AuthController extends Controller
         return Inertia::render('auth/reset_password');
     }
 
+    private function findAdminOrSubAdminByEmail(string $email): ?User
+    {
+        $normalizedEmail = strtolower(trim($email));
+        if ($normalizedEmail === '') {
+            return null;
+        }
+
+        return User::whereRaw('LOWER(email) = ?', [$normalizedEmail])
+            ->whereIn('role', ['admin', 'sub_admin'])
+            ->first();
+    }
+
+    private function sendResetOtpEmail(User $user, string $token): void
+    {
+        $html = "
+            <div style='direction: rtl; text-align: right; font-family: sans-serif; padding: 20px; border: 1px solid #EAE8E2; border-radius: 12px; max-width: 500px; margin: auto;'>
+                <h2 style='color: #2E5A44;'>إعادة تعيين كلمة المرور</h2>
+                <p style='color: #5C5950;'>لقد طلبت رمز تحقق لإعادة تعيين كلمة المرور الخاصة بك. يرجى استخدام الرمز التالي لإتمام العملية:</p>
+                <div style='text-align: center; margin: 30px 0;'>
+                    <span style='background-color: #FAF9F6; border: 2px dashed #ADCBBB; color: #2E5A44; font-size: 24px; font-weight: bold; padding: 10px 25px; letter-spacing: 5px; border-radius: 8px;'>{$token}</span>
+                </div>
+                <p style='color: #9A978F; font-size: 12px;'>إذا لم تطلب هذا الرمز، يمكنك تجاهل هذا البريد الإلكتروني بأمان.</p>
+            </div>
+        ";
+
+        $text = "إعادة تعيين كلمة المرور\n\n"
+            . "لقد طلبت رمز تحقق لإعادة تعيين كلمة المرور الخاصة بك.\n"
+            . "رمز التحقق: {$token}\n\n"
+            . "إذا لم تطلب هذا الرمز، يمكنك تجاهل هذا البريد الإلكتروني بأمان.";
+
+        retry(3, function () use ($user, $html, $text) {
+            Mail::send([], [], function ($message) use ($user, $html, $text) {
+                $message->to($user->email, $user->name ?: $user->email)
+                    ->subject('رمز التحقق لإعادة تعيين كلمة المرور')
+                    ->html($html)
+                    ->text($text);
+            });
+        }, 500);
+    }
+
     public function resetPassword(Request $request){
         $request->validate([
             'email' => 'required|email',
         ]);
-        $user = User::where('email', $request->email)->first();
+
+        $user = $this->findAdminOrSubAdminByEmail($request->email);
         if(!$user){
-            return redirect()->route('reset-password')->with('error', 'البريد الالكتروني غير موجود');
+            return back()
+                ->withErrors(['email' => 'هذا البريد الإلكتروني غير موجود ضمن حسابات الأدمن أو السب أدمن أساساً'])
+                ->with('error', 'هذا البريد الإلكتروني غير موجود ضمن حسابات الأدمن أو السب أدمن أساساً');
         }
         
         $token = strval(rand(100000, 999999));
         DB::table('password_reset_tokens')->updateOrInsert(
-            ['email' => $request->email],
+            ['email' => $user->email],
             [
                 'token' => $token,
                 'created_at' => now(),
             ]
         );
         
-        // Send OTP email using Hostinger SDK
         try {
-            $config = \Hostinger\Configuration::getDefaultConfiguration()->setAccessToken(env('HOSTINGER_MAIL_API_TOKEN'));
-            $accountApi = new \Hostinger\Api\AccountApi(config: $config);
-            $account = $accountApi->getCurrentAccount();
-            $mailboxResourceId = $account->getData()->getMailboxes()[0]->getResourceId();
-            
-            $sendApi = new \Hostinger\Api\SendApi(config: $config);
-            $sendRequest = new \Hostinger\Model\V1SendRequest();
-            $sendRequest->setTo([$user->email]);
-            $sendRequest->setSubject('رمز التحقق لإعادة تعيين كلمة المرور');
-            
-            $html = "
-                <div style='direction: rtl; text-align: right; font-family: sans-serif; padding: 20px; border: 1px solid #EAE8E2; border-radius: 12px; max-width: 500px; margin: auto;'>
-                    <h2 style='color: #2E5A44;'>إعادة تعيين كلمة المرور</h2>
-                    <p style='color: #5C5950;'>لقد طلبت رمز تحقق لإعادة تعيين كلمة المرور الخاصة بك. يرجى استخدام الرمز التالي لإتمام العملية:</p>
-                    <div style='text-align: center; margin: 30px 0;'>
-                        <span style='background-color: #FAF9F6; border: 2px dashed #ADCBBB; color: #2E5A44; font-size: 24px; font-weight: bold; padding: 10px 25px; letter-spacing: 5px; border-radius: 8px;'>{$token}</span>
-                    </div>
-                    <p style='color: #9A978F; font-size: 12px;'>إذا لم تطلب هذا الرمز، يمكنك تجاهل هذا البريد الإلكتروني بأمان.</p>
-                </div>
-            ";
-            
-            $sendRequest->setHtml($html);
-            $sendApi->sendEmail($mailboxResourceId, $sendRequest);
-            
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error('Hostinger Mail API Error: ' . $e->getMessage());
+            $this->sendResetOtpEmail($user, $token);
+        } catch (\Throwable $e) {
+            Log::error('SMTP Mail Error: ' . $e->getMessage());
             return redirect()->route('reset-password')->with('error', 'حدث خطأ أثناء إرسال البريد الإلكتروني. يرجى المحاولة لاحقاً.');
         }
         
@@ -165,11 +229,13 @@ class AuthController extends Controller
             return redirect()->route('verify-reset-code')->with('error', 'رمز التحقق غير صحيح');
         }
         
-        $user = User::where('email', $reset->email)->first();
-        if($user){
-            $user->password = Hash::make($request->password);
-            $user->save();
+        $user = $this->findAdminOrSubAdminByEmail($reset->email);
+        if(!$user){
+            return redirect()->route('verify-reset-code')->with('error', 'هذا الحساب غير مصرح له بإعادة تعيين كلمة المرور');
         }
+
+        $user->password = Hash::make($request->password);
+        $user->save();
         
         DB::table('password_reset_tokens')->where('token', $request->code)->delete();
 
@@ -247,16 +313,9 @@ class AuthController extends Controller
             'fcm_token' => 'nullable|string',
         ]);
 
-        $user = User::where('email', $request->email)->first();
+        $user = $this->findUserForLogin($request->email, $request->password);
 
-        if (!$user && strpos($request->email, '@') === false) {
-            $user = User::where('name', $request->email)
-                ->orWhereHas('profile', function($q) use ($request) {
-                    $q->where('phone_number', $request->email);
-                })->first();
-        }
-
-        if (!$user || !Hash::check($request->password, $user->password)) {
+        if (!$user) {
             return response()->json([
                 'success' => false,
                 'message' => 'بيانات الدخول غير صحيحة',
@@ -314,7 +373,7 @@ class AuthController extends Controller
             'longitude'    => 'nullable|numeric',
             'fcm_token'    => 'nullable|string',
             'region_id'    => 'required|exists:regions,id',
-        ]);
+        ], $this->arabicValidationMessages());
         // Sanitize FCM token — reject fake/generated tokens
         $fcmToken = $request->fcm_token;
         if ($fcmToken && (str_starts_with($fcmToken, 'fcm_') || str_starts_with($fcmToken, 'fake_'))) {
@@ -395,7 +454,7 @@ class AuthController extends Controller
             'longitude'    => 'nullable|numeric',
             'location_url' => 'nullable|string',
             'region_id'    => 'nullable|exists:regions,id',
-        ]);
+        ], $this->arabicValidationMessages());
 
         $latitude = $request->filled('latitude') ? floatval($request->latitude) : null;
         $longitude = $request->filled('longitude') ? floatval($request->longitude) : null;
@@ -440,6 +499,85 @@ class AuthController extends Controller
             'success' => true,
             'message' => 'تم تحديث الملف الشخصي بنجاح',
             'user'    => $user->fresh('profile.region'),
+        ]);
+    }
+
+    private function formatStaffProfilePayload(User $user): array
+    {
+        $user->loadMissing(['staffMember', 'profile']);
+
+        return [
+            'id'         => $user->id,
+            'name'       => $user->name,
+            'email'      => $user->email,
+            'role'       => $user->role,
+            'phone'      => $user->staffMember?->phone ?? $user->profile?->phone_number ?? '',
+            'created_at' => $user->created_at?->format('Y-m-d') ?? '—',
+        ];
+    }
+
+    public function apiStaffProfile(Request $request)
+    {
+        $user = $request->user();
+        return response()->json([
+            'success' => true,
+            'user'    => $this->formatStaffProfilePayload($user),
+        ]);
+    }
+
+    public function apiUpdateStaffProfile(Request $request)
+    {
+        $user = $request->user()->loadMissing(['staffMember', 'profile']);
+
+        $phoneRules = ['nullable', 'string', 'max:30'];
+        if ($user->profile) {
+            $phoneRules[] = 'unique:profiles,phone_number,' . $user->profile->id;
+        }
+
+        $rules = [
+            'name'  => 'required|string|max:100',
+            'email' => 'required|string|email|max:150|unique:users,email,' . $user->id,
+            'phone' => $phoneRules,
+        ];
+
+        if ($request->filled('password')) {
+            $rules['current_password'] = 'required|string';
+            $rules['password'] = 'required|string|min:6|confirmed';
+        }
+
+        $request->validate($rules, $this->arabicValidationMessages());
+
+        if ($request->filled('password') && !Hash::check($request->current_password, $user->password)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'كلمة المرور الحالية غير صحيحة',
+                'errors'  => ['current_password' => ['كلمة المرور الحالية غير صحيحة']],
+            ], 422);
+        }
+
+        $user->name = trim($request->name);
+        $user->email = strtolower(trim($request->email));
+        if ($request->filled('password')) {
+            $user->password = Hash::make($request->password);
+        }
+        $user->save();
+
+        $phone = $request->filled('phone') ? trim($request->phone) : null;
+        if ($user->staffMember) {
+            $user->staffMember->update([
+                'name'  => $user->name,
+                'phone' => $phone,
+            ]);
+        } elseif ($user->profile) {
+            $user->profile->update([
+                'phone_number' => $phone,
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم تحديث بيانات الملف الشخصي بنجاح',
+            'user'    => $this->formatStaffProfilePayload($user->fresh()),
         ]);
     }
 
@@ -500,7 +638,7 @@ class AuthController extends Controller
             'name'         => 'required|string|max:100',
             'email'        => 'required|string|email|max:150|unique:users',
             'password'     => 'required|string|min:6|confirmed',
-        ]);
+        ], $this->arabicValidationMessages());
 
         $user = User::create([
             'name'     => $request->name,
@@ -539,17 +677,17 @@ class AuthController extends Controller
             'email' => 'required|email',
         ]);
 
-        $user = User::where('email', $request->email)->first();
+        $user = $this->findAdminOrSubAdminByEmail($request->email);
         if (!$user) {
             return response()->json([
                 'success' => false,
-                'message' => 'البريد الالكتروني غير موجود',
+                'message' => 'هذا البريد الإلكتروني غير موجود ضمن حسابات الأدمن أو السب أدمن أساساً',
             ], 404);
         }
 
         $token = strval(rand(100000, 999999));
         DB::table('password_reset_tokens')->updateOrInsert(
-            ['email' => $request->email],
+            ['email' => $user->email],
             [
                 'token'      => $token,
                 'created_at' => now(),
@@ -557,30 +695,9 @@ class AuthController extends Controller
         );
 
         try {
-            $config = \Hostinger\Configuration::getDefaultConfiguration()->setAccessToken(env('HOSTINGER_MAIL_API_TOKEN'));
-            $accountApi = new \Hostinger\Api\AccountApi(config: $config);
-            $account = $accountApi->getCurrentAccount();
-            $mailboxResourceId = $account->getData()->getMailboxes()[0]->getResourceId();
-            
-            $sendApi = new \Hostinger\Api\SendApi(config: $config);
-            $sendRequest = new \Hostinger\Model\V1SendRequest();
-            $sendRequest->setTo([$user->email]);
-            $sendRequest->setSubject('رمز التحقق لإعادة تعيين كلمة المرور');
-            
-            $html = "
-                <div style='direction: rtl; text-align: right; font-family: sans-serif; padding: 20px; border: 1px solid #EAE8E2; border-radius: 12px; max-width: 500px; margin: auto;'>
-                    <h2 style='color: #2E5A44;'>إعادة تعيين كلمة المرور</h2>
-                    <p style='color: #5C5950;'>لقد طلبت رمز تحقق لإعادة تعيين كلمة المرور الخاصة بك:</p>
-                    <div style='text-align: center; margin: 30px 0;'>
-                        <span style='background-color: #FAF9F6; border: 2px dashed #ADCBBB; color: #2E5A44; font-size: 24px; font-weight: bold; padding: 10px 25px; letter-spacing: 5px; border-radius: 8px;'>{$token}</span>
-                    </div>
-                </div>
-            ";
-            
-            $sendRequest->setHtml($html);
-            $sendApi->sendEmail($mailboxResourceId, $sendRequest);
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error('Hostinger Mail API Error (Mobile): ' . $e->getMessage());
+            $this->sendResetOtpEmail($user, $token);
+        } catch (\Throwable $e) {
+            Log::error('SMTP Mail Error (API): ' . $e->getMessage());
             return response()->json([
                 'success' => false,
                 'message' => 'حدث خطأ أثناء إرسال البريد الإلكتروني. يرجى المحاولة لاحقاً.',
@@ -608,11 +725,16 @@ class AuthController extends Controller
             ], 422);
         }
 
-        $user = User::where('email', $reset->email)->first();
-        if ($user) {
-            $user->password = Hash::make($request->password);
-            $user->save();
+        $user = $this->findAdminOrSubAdminByEmail($reset->email);
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'هذا الحساب غير مصرح له بإعادة تعيين كلمة المرور',
+            ], 403);
         }
+
+        $user->password = Hash::make($request->password);
+        $user->save();
 
         DB::table('password_reset_tokens')->where('token', $request->code)->delete();
 

@@ -8,7 +8,7 @@ import PendingCartsPanel from './components/PendingCartsPanel'
 import CategoryFilter from '../products/components/CategoryFilter'
 import { Minimize2, ArrowLeft, RefreshCw, ShoppingBag, Printer, X, Check, AlertCircle, RotateCcw } from 'lucide-react'
 import { buildPrintHTML, silentPrint } from '../orders/components/OrderDetailsModal'
-import api from '../../shared/services/api'
+import api, { isAdmin } from '../../shared/services/api'
 
 const PRICE_TIERS = [
     { key: 'wholesale', label: 'جملة' },
@@ -25,7 +25,8 @@ export default function POSIndex({
     activeCart: initialActiveCart = [],
     activeCustomer: initialActiveCustomer = null,
 }) {
-    const { appSettings } = usePage().props || {}
+    const { appSettings, auth } = usePage().props || {}
+    const userIsAdmin = auth?.user?.role ? auth.user.role === 'admin' : isAdmin()
     const defaultPriceTier = PRICE_TIERS.some(t => t.key === appSettings?.pos_default_price_tier)
         ? appSettings.pos_default_price_tier
         : 'wholesale'
@@ -1167,7 +1168,7 @@ export default function POSIndex({
                             editingOrder={editingOrder}
                             onFullReturnPrompt={() => setShowFullReturnModal(true)}
                             defaultPaymentType={appSettings?.pos_default_payment_type || 'آجل'}
-                            allowShowProfit={Boolean(appSettings?.pos_show_profit)}
+                            allowShowProfit={userIsAdmin && Boolean(appSettings?.pos_show_profit)}
                             onQtyEnter={focusSearchInput}
                             onReturnToProducts={handleReturnToProducts}
                             qtyInputRefs={cartQtyRefs}

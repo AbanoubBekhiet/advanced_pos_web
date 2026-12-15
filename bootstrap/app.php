@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\CheckFirstTimeRegistration::class,
         ]);
         $middleware->alias([
+            'admin' => \App\Http\Middleware\EnsureAdminRole::class,
             'staff' => \App\Http\Middleware\EnsureStaffRole::class,
             'customer' => \App\Http\Middleware\EnsureCustomerRole::class,
         ]);

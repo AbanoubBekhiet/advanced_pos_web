@@ -2,45 +2,36 @@
 
 namespace App\Exports;
 
-use App\Models\User;
+use App\Http\Controllers\CustomersController;
 use Illuminate\Contracts\View\View;
 use Maatwebsite\Excel\Concerns\FromView;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 
 class CustomersExport implements FromView, ShouldAutoSize
 {
-    protected $regionIds;
+    protected array $regionIds;
+    protected string $balanceType;
 
-    public function __construct($regionIds)
+    public function __construct($regionIds = ['all'], string $balanceType = 'all')
     {
-        $this->regionIds = $regionIds;
+        $this->regionIds = (array) $regionIds;
+        $this->balanceType = $balanceType;
     }
 
     public function view(): View
     {
-        $query = User::where('role', 'customer')
-            ->with(['profile.region'])
-            ->orderBy('name');
-        
-        if (!empty($this->regionIds) && $this->regionIds[0] !== 'all') {
-            $query->whereHas('profile', function($q) {
-                $q->whereIn('region_id', $this->regionIds);
-            });
-        }
+        $meta = CustomersController::getReportMeta($this->balanceType);
+        $customers = CustomersController::buildReportCustomers($this->regionIds, $meta['type']);
 
-        $customers = $query->get()->map(function($user) {
-            $aggregates = \App\Models\CustomerTransaction::where('user_id', $user->id)
-                ->selectRaw('
-                    SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END) as total_debts,
-                    SUM(CASE WHEN amount < 0 THEN ABS(amount) ELSE 0 END) as total_payments
-                ')->first();
-            $balance = round(floatval($aggregates->total_debts ?? 0) - floatval($aggregates->total_payments ?? 0), 2);
-            $user->balance = $balance;
-            return $user;
-        });
+        $totalOnCustomers = round($customers->filter(fn ($c) => $c->balance > 0)->sum('balance'), 2);
+        $totalForCustomers = round($customers->filter(fn ($c) => $c->balance < 0)->sum(fn ($c) => abs($c->balance)), 2);
 
         return view('print.customers-excel', [
-            'customers' => $customers
+            'customers'         => $customers,
+            'balanceType'       => $meta['type'],
+            'reportTitle'       => $meta['title'],
+            'totalOnCustomers'  => $totalOnCustomers,
+            'totalForCustomers' => $totalForCustomers,
         ]);
     }
 }

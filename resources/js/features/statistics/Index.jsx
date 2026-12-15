@@ -3,11 +3,11 @@ import AppLayout from '../../shared/layouts/AppLayout'
 import {
     Lock, ShieldCheck, X, AlertCircle,
     TrendingUp, ShoppingBag, DollarSign,
-    CalendarDays, BarChart3, Wallet, Tag,
+    CalendarDays, BarChart3, Wallet, Tag, Users,
 } from 'lucide-react'
 import api from '../../shared/services/api'
 
-function StatCard({ title, value, icon: Icon, accent = '#2E5A44', bg = '#EEF4F1' }) {
+function StatCard({ title, value, sub, icon: Icon, accent = '#2E5A44', bg = '#EEF4F1', valueColor = '#1A2D23' }) {
     return (
         <div className="rounded-2xl p-5 flex items-center gap-4" style={{ backgroundColor: '#FFFFFF', border: '1px solid #EAE8E2' }}>
             <div className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: bg }}>
@@ -15,7 +15,8 @@ function StatCard({ title, value, icon: Icon, accent = '#2E5A44', bg = '#EEF4F1'
             </div>
             <div className="text-right min-w-0">
                 <p className="text-xs font-semibold mb-0.5" style={{ color: '#9A978F' }}>{title}</p>
-                <p className="text-lg font-bold truncate" style={{ color: '#1A2D23' }}>{value}</p>
+                <p className="text-lg font-bold truncate" style={{ color: valueColor }}>{value}</p>
+                {sub && <p className="text-[11px] font-medium mt-0.5 truncate" style={{ color: '#7C7870' }}>{sub}</p>}
             </div>
         </div>
     )
@@ -156,7 +157,14 @@ export default function StatisticsIndex({ unlocked: _initialUnlocked, stats: _in
                 <SectionTitle sub="بيانات ثابتة للوقت الحالي">اليوم الحالي</SectionTitle>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                     <StatCard title="مبيعات اليوم"     value={stats?.today?.sales    ?? '—'} icon={DollarSign}  accent="#2E5A44" bg="#EEF4F1" />
-                    <StatCard title="مكسب اليوم"       value={stats?.today?.profit   ?? '—'} icon={TrendingUp}  accent="#059669" bg="#D1FAE5" />
+                    <StatCard
+                        title="مكسب اليوم"
+                        value={stats?.today?.profit ?? '—'}
+                        sub={stats?.today?.adjustments_raw ? `شامل تسويات: ${stats.today.adjustments}` : undefined}
+                        icon={TrendingUp}
+                        accent="#059669"
+                        bg="#D1FAE5"
+                    />
                     <StatCard title="عدد طلبات اليوم"  value={stats?.today?.orders   ?? '—'} icon={ShoppingBag} accent="#0D9488" bg="#CCFBF1" />
                     <StatCard title="خصومات اليوم"     value={stats?.today?.discount ?? '—'} icon={Tag}         accent="#D97706" bg="#FEF3C7" />
                 </div>
@@ -164,17 +172,46 @@ export default function StatisticsIndex({ unlocked: _initialUnlocked, stats: _in
 
             {/* الشهر الحالي */}
             <div className="mb-8" dir="rtl">
-                <SectionTitle sub="بيانات الشهر الجاري حتى الآن">الشهر الحالي</SectionTitle>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <StatCard title="مبيعات الشهر"  value={stats?.month?.sales    ?? '—'} icon={BarChart3}  accent="#7C3AED" bg="#EDE9FE" />
-                    <StatCard title="مكسب الشهر"    value={stats?.month?.profit   ?? '—'} icon={TrendingUp} accent="#D97706" bg="#FEF3C7" />
-                    <StatCard title="خصومات الشهر"  value={stats?.month?.discount ?? '—'} icon={Tag}        accent="#BE185D" bg="#FCE7F3" />
+                <SectionTitle sub="بيانات الشهر الجاري حتى الآن مع تكاليف الموظفين">الشهر الحالي</SectionTitle>
+                <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <StatCard title="مبيعات الشهر"  value={stats?.month?.sales    ?? '—'} icon={BarChart3}  accent="#7C3AED" bg="#EDE9FE" />
+                        <StatCard
+                            title="مكسب الشهر"
+                            value={stats?.month?.profit ?? '—'}
+                            sub={stats?.month?.adjustments_raw ? `شامل تسويات: ${stats.month.adjustments}` : undefined}
+                            icon={TrendingUp}
+                            accent="#D97706"
+                            bg="#FEF3C7"
+                        />
+                        <StatCard title="خصومات الشهر"  value={stats?.month?.discount ?? '—'} icon={Tag}        accent="#BE185D" bg="#FCE7F3" />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <StatCard
+                            title="تكاليف الموظفين"
+                            value={stats?.month?.payroll ?? '—'}
+                            sub="إجمالي قبض وسلفيات الموظفين في الشهر"
+                            icon={Users}
+                            accent="#C0392B"
+                            bg="#FDEEEC"
+                            valueColor="#C0392B"
+                        />
+                        <StatCard
+                            title="صافي مكسب الشهر"
+                            value={stats?.month?.net_profit ?? '—'}
+                            sub="المكسب بعد خصم قبض الموظفين"
+                            icon={Wallet}
+                            accent="#2E5A44"
+                            bg="#EEF4F1"
+                            valueColor={(stats?.month?.net_profit_raw ?? 0) < 0 ? '#C0392B' : '#2E5A44'}
+                        />
+                    </div>
                 </div>
             </div>
 
             {/* الأشهر الـ 12 الأخيرة */}
             <div className="mb-8" dir="rtl">
-                <SectionTitle sub="تقرير الأرباح والمبيعات لكل شهر من الأشهر الـ 12 الماضية">الأشهر الـ 12 الأخيرة</SectionTitle>
+                <SectionTitle sub="تقرير المبيعات والأرباح وقبض الموظفين لكل شهر من الأشهر الـ 12 الماضية">الأشهر الـ 12 الأخيرة</SectionTitle>
                 <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: '#FFFFFF', border: '1px solid #EAE8E2' }}>
                     <div className="overflow-x-auto">
                         <table className="w-full text-right border-collapse">
@@ -183,6 +220,8 @@ export default function StatisticsIndex({ unlocked: _initialUnlocked, stats: _in
                                     <th className="px-6 py-3 text-xs font-bold" style={{ color: '#5C5950', borderBottom: '1px solid #EAE8E2' }}>الشهر</th>
                                     <th className="px-6 py-3 text-xs font-bold" style={{ color: '#5C5950', borderBottom: '1px solid #EAE8E2' }}>المبيعات</th>
                                     <th className="px-6 py-3 text-xs font-bold" style={{ color: '#5C5950', borderBottom: '1px solid #EAE8E2' }}>الأرباح (المكسب)</th>
+                                    <th className="px-6 py-3 text-xs font-bold" style={{ color: '#5C5950', borderBottom: '1px solid #EAE8E2' }}>قبض الموظفين</th>
+                                    <th className="px-6 py-3 text-xs font-bold" style={{ color: '#5C5950', borderBottom: '1px solid #EAE8E2' }}>صافي المكسب</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -191,6 +230,12 @@ export default function StatisticsIndex({ unlocked: _initialUnlocked, stats: _in
                                         <td className="px-6 py-4 text-sm font-bold" style={{ color: '#1A2D23' }}>{m.label}</td>
                                         <td className="px-6 py-4 text-sm font-semibold" style={{ color: '#5C5950' }}>{m.sales}</td>
                                         <td className="px-6 py-4 text-sm font-bold text-emerald-600">{m.profit}</td>
+                                        <td className="px-6 py-4 text-sm font-bold text-[#C0392B]">
+                                            {m.payroll ?? '0.00 ج.م'}
+                                        </td>
+                                        <td className={`px-6 py-4 text-sm font-extrabold ${(m.net_profit_raw ?? 0) < 0 ? 'text-[#C0392B]' : 'text-[#2E5A44]'}`}>
+                                            {m.net_profit ?? m.profit}
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>

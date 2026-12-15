@@ -1,15 +1,38 @@
-import { useForm, usePage, Link } from '@inertiajs/react'
-import { Leaf, Mail, ArrowLeft } from 'lucide-react'
+import { useState } from 'react'
+import { Link, router } from '@inertiajs/react'
+import { Mail, ArrowLeft } from 'lucide-react'
+import api from '../../shared/services/api'
 
 export default function ResetPassword() {
-    const { errors = {}, flash = {} } = usePage()?.props || {}
-    const { data, setData, post, processing } = useForm({
-        email: '',
-    })
+    const [email, setEmail] = useState('')
+    const [error, setError] = useState(null)
+    const [success, setSuccess] = useState(null)
+    const [processing, setProcessing] = useState(false)
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault()
-        post('/auth/reset-password')
+        setProcessing(true)
+        setError(null)
+        setSuccess(null)
+        try {
+            const res = await api.post('/auth/reset-password', { email: email.trim() })
+            if (res.data?.success) {
+                const msg = res.data.message || 'تم إرسال رمز التحقق إلى بريدك الإلكتروني بنجاح.'
+                setSuccess(msg)
+                try {
+                    sessionStorage.setItem('reset_password_notice', msg)
+                } catch { /* ignore */ }
+                router.visit('/auth/verify-reset-code')
+            } else {
+                setError(res.data?.message || 'حدث خطأ أثناء التحقق من البريد الإلكتروني')
+            }
+        } catch (err) {
+            const d = err.response?.data
+            const firstValidationErr = d?.errors ? Object.values(d.errors)[0]?.[0] : null
+            setError(firstValidationErr || d?.message || 'حدث خطأ في الاتصال بالخادم')
+        } finally {
+            setProcessing(false)
+        }
     }
 
     return (
@@ -28,12 +51,11 @@ export default function ResetPassword() {
             >
                 {/* Brand / Logo */}
                 <div className="flex flex-col items-center text-center mb-6">
-                    <div
-                        className="w-14 h-14 rounded-2xl flex items-center justify-center mb-4 shadow-md"
-                        style={{ backgroundColor: '#2E5A44' }}
-                    >
-                        <Leaf className="w-7 h-7 text-white" />
-                    </div>
+                    <img
+                        src="/logo.jpeg"
+                        alt="أبو الدهب"
+                        className="w-16 h-16 rounded-2xl object-cover mb-4 shadow-md border border-[#EAE8E2] bg-white"
+                    />
                     <h1
                         className="text-2xl font-bold tracking-tight"
                         style={{ color: '#2E5A44', fontFamily: 'Literata, serif' }}
@@ -41,25 +63,25 @@ export default function ResetPassword() {
                         نسيت كلمة المرور؟
                     </h1>
                     <p className="text-xs mt-1 font-medium" style={{ color: '#9A978F' }}>
-                        أدخل بريدك الإلكتروني لإرسال رمز التحقق لإعادة تعيين كلمة المرور
+                        أدخل البريد الإلكتروني لحساب الأدمن أو السب أدمن لإرسال رمز التحقق لإعادة تعيين كلمة المرور
                     </p>
                 </div>
 
                 {/* Alerts */}
-                {(flash?.error || errors?.email) && (
+                {error && (
                     <div
                         className="p-4 mb-4 rounded-xl text-sm font-semibold text-center animate-fade-in"
                         style={{ backgroundColor: '#FDEEEC', color: '#922B21', border: '1px solid #E8A09A' }}
                     >
-                        {flash?.error || errors?.email}
+                        {error}
                     </div>
                 )}
-                {flash?.success && (
+                {success && (
                     <div
                         className="p-4 mb-4 rounded-xl text-sm font-semibold text-center animate-fade-in"
                         style={{ backgroundColor: '#EBF5EF', color: '#2E5A44', border: '1px solid #ADCBBB' }}
                     >
-                        {flash?.success}
+                        {success}
                     </div>
                 )}
 
@@ -67,13 +89,16 @@ export default function ResetPassword() {
                 <form onSubmit={handleSubmit} className="space-y-6">
                     <div>
                         <label className="block text-sm font-semibold mb-2" style={{ color: '#5C5950' }}>
-                            البريد الإلكتروني للعنوان
+                            البريد الإلكتروني
                         </label>
                         <div className="relative">
                             <input
                                 type="email"
-                                value={data.email}
-                                onChange={(e) => setData('email', e.target.value)}
+                                value={email}
+                                onChange={(e) => {
+                                    setEmail(e.target.value)
+                                    if (error) setError(null)
+                                }}
                                 placeholder="name@domain.com"
                                 className="w-full pl-4 pr-12 py-3 rounded-xl text-sm transition-all duration-200 focus:outline-none font-medium"
                                 style={{
@@ -110,7 +135,7 @@ export default function ResetPassword() {
                                 boxShadow: '0 4px 12px rgba(46,90,68,0.25)',
                             }}
                         >
-                            {processing ? 'جاري الإرسال...' : 'إرسال رمز التحقق'}
+                            {processing ? 'جاري التحقق والإرسال...' : 'إرسال رمز التحقق'}
                         </button>
                         <Link
                             href="/auth/login"

@@ -52,12 +52,24 @@ export const setAuthToken = (token, user) => {
 }
 
 export const getAuthUser = () => {
+    if (typeof window === 'undefined') return null
     const userStr = localStorage.getItem('auth_user')
     try {
         return userStr ? JSON.parse(userStr) : null
     } catch {
         return null
     }
+}
+
+export const updateAuthUser = (partialUser) => {
+    if (!partialUser) return null
+    const existing = getAuthUser() || {}
+    const merged = { ...existing, ...partialUser }
+    localStorage.setItem('auth_user', JSON.stringify(merged))
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('auth-user-updated'))
+    }
+    return merged
 }
 
 export const clearAuthToken = () => {

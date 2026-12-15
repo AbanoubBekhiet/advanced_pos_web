@@ -71,7 +71,7 @@ class DashboardController extends Controller
                 'return_status'    => $order->return_status,
                 'payment_type'     => $order->payment_type ?? 'كاش',
                 'paid_amount'      => floatval($order->paid_amount ?? 0),
-                'profit'           => floatval($order->profit ?? 0),
+                'profit'           => request()->user()?->isAdmin() ? floatval($order->profit ?? 0) : null,
                 'date'             => $order->created_at ? $order->created_at->locale('ar')->translatedFormat('j F Y g:i a') : '—',
                 'previous_balance' => floatval($order->previous_balance ?? 0),
                 'credit_used'      => floatval($order->credit_used ?? 0),
@@ -80,10 +80,19 @@ class DashboardController extends Controller
         $totalCustomers = User::where('role', 'customer')->count();
         $appCustomers = User::where('role', 'customer')->whereNotNull('password')->count();
 
+        $totalProducts = Product::visible()->count();
+        $lowStockProducts = Product::visible()->where('stock', '>', 0)->where('stock', '<=', 5)->count();
+        $outOfStockProducts = Product::visible()->where('stock', '<=', 0)->count();
+
         return [
             'salesData'     => $salesData,
             'topProducts'   => $topProducts,
             'recentOrders'  => $recentOrders,
+            'productStats'  => [
+                'total_products'        => $totalProducts,
+                'low_stock_products'    => $lowStockProducts,
+                'out_of_stock_products' => $outOfStockProducts,
+            ],
             'customerStats' => [
                 'total_customers' => $totalCustomers,
                 'app_customers'   => $appCustomers,

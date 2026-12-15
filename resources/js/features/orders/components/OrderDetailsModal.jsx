@@ -1,6 +1,7 @@
 import { X, Printer, Package, RotateCcw, Tag, Pencil } from 'lucide-react'
 import { usePage } from '@inertiajs/react'
 import { printHtmlWithQz, resolvePrintTarget } from '../../../shared/services/qzTray'
+import { isAdmin } from '../../../shared/services/api'
 
 // Helper: safely parse a number from a possibly formatted string like "3,025.00 ج.م"
 function safeParseNumber(val) {
@@ -62,7 +63,8 @@ export async function silentPrint(htmlOrBuilder, settings = {}) {
 }
 
 export default function OrderDetailsModal({ order, onClose, onDiscount, onEditOrder, onFullReturn }) {
-    const { appSettings } = usePage().props
+    const { appSettings, auth } = usePage().props || {}
+    const userIsAdmin = auth?.user?.role ? auth.user.role === 'admin' : isAdmin()
     const handlePrint = () => {
         silentPrint((s) => buildPrintHTML(order, s), appSettings)
     }
@@ -285,7 +287,7 @@ export default function OrderDetailsModal({ order, onClose, onDiscount, onEditOr
                             })()}
                         </div>
 
-                        {order.profit !== undefined && (
+                        {userIsAdmin && order.profit !== undefined && order.profit !== null && (
                             <div className="border-t border-dashed border-[#ccc] pt-2 flex justify-between text-xs text-[#2E5A44] font-bold">
                                 <span>أرباح الطلب (الفوائد)</span>
                                 <span>{parseFloat(order.profit || 0).toFixed(2)} ج.م</span>

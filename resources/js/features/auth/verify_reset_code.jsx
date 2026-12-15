@@ -1,17 +1,51 @@
-import { useForm, usePage, Link } from '@inertiajs/react'
-import { Leaf, Lock, ShieldCheck, ArrowLeft } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Link } from '@inertiajs/react'
+import { Lock, ArrowLeft } from 'lucide-react'
+import api from '../../shared/services/api'
 
 export default function VerifyResetCode() {
-    const { errors = {}, flash = {} } = usePage()?.props || {}
-    const { data, setData, post, processing } = useForm({
-        code: '',
-        password: '',
-        password_confirmation: '',
-    })
+    const [code, setCode] = useState('')
+    const [password, setPassword] = useState('')
+    const [passwordConfirmation, setPasswordConfirmation] = useState('')
+    const [error, setError] = useState(null)
+    const [success, setSuccess] = useState(null)
+    const [processing, setProcessing] = useState(false)
 
-    const handleSubmit = (e) => {
+    useEffect(() => {
+        try {
+            const notice = sessionStorage.getItem('reset_password_notice')
+            if (notice) {
+                setSuccess(notice)
+                sessionStorage.removeItem('reset_password_notice')
+            }
+        } catch { /* ignore */ }
+    }, [])
+
+    const handleSubmit = async (e) => {
         e.preventDefault()
-        post('/auth/verify-reset-code')
+        setProcessing(true)
+        setError(null)
+        try {
+            const res = await api.post('/auth/verify-reset-code', {
+                code: code.trim(),
+                password,
+                password_confirmation: passwordConfirmation,
+            })
+            if (res.data?.success) {
+                setSuccess(res.data.message || 'تم تغيير كلمة المرور بنجاح.')
+                setTimeout(() => {
+                    window.location.href = '/login'
+                }, 900)
+            } else {
+                setError(res.data?.message || 'حدث خطأ أثناء التحقق')
+            }
+        } catch (err) {
+            const d = err.response?.data
+            const firstErr = d?.errors ? Object.values(d.errors)[0]?.[0] : null
+            setError(firstErr || d?.message || 'رمز التحقق غير صحيح أو البيانات غير صالحة')
+        } finally {
+            setProcessing(false)
+        }
     }
 
     return (
@@ -30,12 +64,11 @@ export default function VerifyResetCode() {
             >
                 {/* Brand / Logo */}
                 <div className="flex flex-col items-center text-center mb-6">
-                    <div
-                        className="w-14 h-14 rounded-2xl flex items-center justify-center mb-4 shadow-md"
-                        style={{ backgroundColor: '#2E5A44' }}
-                    >
-                        <ShieldCheck className="w-7 h-7 text-white" />
-                    </div>
+                    <img
+                        src="/logo.jpeg"
+                        alt="أبو الدهب"
+                        className="w-16 h-16 rounded-2xl object-cover mb-4 shadow-md border border-[#EAE8E2] bg-white"
+                    />
                     <h1
                         className="text-2xl font-bold tracking-tight"
                         style={{ color: '#2E5A44', fontFamily: 'Literata, serif' }}
@@ -43,31 +76,30 @@ export default function VerifyResetCode() {
                         تأكيد رمز التحقق
                     </h1>
                     <p className="text-xs mt-1 font-medium" style={{ color: '#9A978F' }}>
-                        أدخل الرمز المكون من 6 أرقام/أحرف وكلمة المرور الجديدة
+                        أدخل الرمز المكون من 6 أرقام وكلمة المرور الجديدة
                     </p>
                 </div>
 
                 {/* Alerts */}
-                {(flash?.error || errors?.code || errors?.password || errors?.password_confirmation) && (
+                {error && (
                     <div
                         className="p-4 mb-4 rounded-xl text-sm font-semibold text-center animate-fade-in"
                         style={{ backgroundColor: '#FDEEEC', color: '#922B21', border: '1px solid #E8A09A' }}
                     >
-                        {flash?.error || errors?.code || errors?.password || errors?.password_confirmation}
+                        {error}
                     </div>
                 )}
-                {flash?.success && (
+                {success && (
                     <div
                         className="p-4 mb-4 rounded-xl text-sm font-semibold text-center animate-fade-in"
                         style={{ backgroundColor: '#EBF5EF', color: '#2E5A44', border: '1px solid #ADCBBB' }}
                     >
-                        {flash?.success}
+                        {success}
                     </div>
                 )}
 
                 {/* Form */}
                 <form onSubmit={handleSubmit} className="space-y-4">
-                    {/* Code Input */}
                     <div>
                         <label className="block text-sm font-semibold mb-2" style={{ color: '#5C5950' }}>
                             رمز التحقق (6 خانات)
@@ -75,8 +107,8 @@ export default function VerifyResetCode() {
                         <input
                             type="text"
                             maxLength={6}
-                            value={data.code}
-                            onChange={(e) => setData('code', e.target.value)}
+                            value={code}
+                            onChange={(e) => setCode(e.target.value)}
                             placeholder="------"
                             className="w-full py-3.5 rounded-xl text-xl font-bold text-center tracking-[0.4em] uppercase transition-all duration-200 focus:outline-none"
                             style={{
@@ -84,20 +116,11 @@ export default function VerifyResetCode() {
                                 border: '1px solid #E2E0DA',
                                 color: '#1A2D23',
                             }}
-                            onFocus={(e) => {
-                                e.target.style.borderColor = '#2E5A44'
-                                e.target.style.boxShadow = '0 0 0 3px rgba(46,90,68,0.1)'
-                            }}
-                            onBlur={(e) => {
-                                e.target.style.borderColor = '#E2E0DA'
-                                e.target.style.boxShadow = 'none'
-                            }}
                             required
                             autoFocus
                         />
                     </div>
 
-                    {/* Password Input */}
                     <div>
                         <label className="block text-sm font-semibold mb-2" style={{ color: '#5C5950' }}>
                             كلمة المرور الجديدة
@@ -105,23 +128,16 @@ export default function VerifyResetCode() {
                         <div className="relative">
                             <input
                                 type="password"
-                                value={data.password}
-                                onChange={(e) => setData('password', e.target.value)}
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
                                 className="w-full pl-4 pr-12 py-3 rounded-xl text-sm transition-all duration-200 focus:outline-none font-bold"
                                 style={{
                                     backgroundColor: '#F4F3EF',
                                     border: '1px solid #E2E0DA',
                                     color: '#1A2D23',
                                 }}
-                                onFocus={(e) => {
-                                    e.target.style.borderColor = '#2E5A44'
-                                    e.target.style.boxShadow = '0 0 0 3px rgba(46,90,68,0.1)'
-                                }}
-                                onBlur={(e) => {
-                                    e.target.style.borderColor = '#E2E0DA'
-                                    e.target.style.boxShadow = 'none'
-                                }}
                                 required
+                                minLength={6}
                             />
                             <Lock
                                 className="absolute right-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5"
@@ -130,7 +146,6 @@ export default function VerifyResetCode() {
                         </div>
                     </div>
 
-                    {/* Confirm Password Input */}
                     <div>
                         <label className="block text-sm font-semibold mb-2" style={{ color: '#5C5950' }}>
                             تأكيد كلمة المرور الجديدة
@@ -138,23 +153,16 @@ export default function VerifyResetCode() {
                         <div className="relative">
                             <input
                                 type="password"
-                                value={data.password_confirmation}
-                                onChange={(e) => setData('password_confirmation', e.target.value)}
+                                value={passwordConfirmation}
+                                onChange={(e) => setPasswordConfirmation(e.target.value)}
                                 className="w-full pl-4 pr-12 py-3 rounded-xl text-sm transition-all duration-200 focus:outline-none font-bold"
                                 style={{
                                     backgroundColor: '#F4F3EF',
                                     border: '1px solid #E2E0DA',
                                     color: '#1A2D23',
                                 }}
-                                onFocus={(e) => {
-                                    e.target.style.borderColor = '#2E5A44'
-                                    e.target.style.boxShadow = '0 0 0 3px rgba(46,90,68,0.1)'
-                                }}
-                                onBlur={(e) => {
-                                    e.target.style.borderColor = '#E2E0DA'
-                                    e.target.style.boxShadow = 'none'
-                                }}
                                 required
+                                minLength={6}
                             />
                             <Lock
                                 className="absolute right-4 top-1/2 -translate-y-1/2 w-4.5 h-4.5"
@@ -163,7 +171,6 @@ export default function VerifyResetCode() {
                         </div>
                     </div>
 
-                    {/* Submit & Back buttons */}
                     <div className="pt-2 space-y-2">
                         <button
                             type="submit"

@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CategoriesController;
 use App\Http\Controllers\ProductsController;
+use App\Http\Controllers\ProductAdjustmentsController;
 use App\Http\Controllers\CustomersController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OrdersController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\WishlistController;
 use App\Http\Controllers\CustomerCartController;
 
 use App\Http\Controllers\SubAdminController;
+use App\Http\Controllers\StaffController;
 use App\Http\Controllers\NotificationsController;
 
 /*
@@ -82,6 +84,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Staff Only Routes (Admin & Sub-Admin)
     Route::middleware('staff')->group(function () {
+        Route::get('/auth/staff-profile', [AuthController::class, 'apiStaffProfile']);
+        Route::put('/auth/staff-profile', [AuthController::class, 'apiUpdateStaffProfile']);
+
         // Dashboard Data
         Route::get('/dashboard', [DashboardController::class, 'apiIndex']);
 
@@ -107,6 +112,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::match(['put', 'post'], '/products/{product}', [ProductsController::class, 'apiUpdate']);
         Route::delete('/products/{product}', [ProductsController::class, 'apiDestroy']);
         Route::get('/products/filter', [ProductsController::class, 'apiFilter']);
+
+        // Product Stock & Profit Adjustments
+        Route::get('/product-adjustments', [ProductAdjustmentsController::class, 'apiIndex']);
+        Route::post('/product-adjustments', [ProductAdjustmentsController::class, 'apiStore']);
+        Route::delete('/product-adjustments/{id}', [ProductAdjustmentsController::class, 'apiDestroy']);
 
         // Categories Management
         Route::post('/categories', [CategoriesController::class, 'apiStore']);
@@ -179,8 +189,21 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/statistics/verify-admin', [StatisticsController::class, 'apiVerifyAdmin']);
         Route::get('/statistics/range', [StatisticsController::class, 'apiRange']);
 
-        // Sub-Admin Management
+        // Sub-Admin Management (legacy)
         Route::apiResource('sub-admins', SubAdminController::class);
+
+        // Admin-Only Employees & Workers Payroll Management
+        Route::middleware('admin')->prefix('staff')->group(function () {
+            Route::get('/', [StaffController::class, 'index']);
+            Route::post('/', [StaffController::class, 'store']);
+            Route::get('/{id}', [StaffController::class, 'show']);
+            Route::put('/{id}', [StaffController::class, 'update']);
+            Route::delete('/{id}', [StaffController::class, 'destroy']);
+            Route::post('/{id}/day-toggle', [StaffController::class, 'dayToggle']);
+            Route::post('/{id}/period-toggle', [StaffController::class, 'periodToggle']);
+            Route::post('/{id}/entries', [StaffController::class, 'addEntry']);
+            Route::delete('/{id}/entries/{entryId}', [StaffController::class, 'deleteEntry']);
+        });
 
         // Offers Management
         Route::get('/offers', [OffersController::class, 'apiIndex']);

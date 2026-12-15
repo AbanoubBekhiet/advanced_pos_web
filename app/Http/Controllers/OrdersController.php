@@ -326,13 +326,16 @@ class OrdersController extends Controller
             'return_status'    => $order->return_status,
             'payment_type'     => $order->payment_type ?? 'كاش',
             'paid_amount'      => floatval($order->paid_amount ?? 0),
-            'profit'           => floatval($order->profit ?? 0),
             'date'             => $order->created_at ? $order->created_at->locale('ar')->translatedFormat('j F Y g:i a') : '—',
             'previous_balance' => floatval($order->previous_balance ?? 0),
             'credit_used'      => floatval($order->credit_used ?? 0),
             'notes'            => $order->notes ?? '',
             'source'           => $order->source ?? 'pos',
         ];
+
+        if (request()->user()?->isAdmin()) {
+            $base['profit'] = floatval($order->profit ?? 0);
+        }
 
         if ($withProducts) {
             $returnedMap = $order->returns->groupBy('product_id')->map(fn($r) => $r->sum('quantity'));

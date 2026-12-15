@@ -112,7 +112,15 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
     const [alert, setAlert] = useState(null)
     const [search, setSearch] = useState(initialFilters?.search || '')
     const [selectedCategory, setSelectedCategory] = useState(initialFilters?.category_id || 'all')
-    const [stockFilter, setStockFilter] = useState(initialFilters?.stock_status || 'all')
+    const [stockFilter, setStockFilter] = useState(() => {
+        if (initialFilters?.stock_status) return initialFilters.stock_status
+        if (typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search)
+            const s = params.get('stock_status') || params.get('stock_filter')
+            if (['all', 'in_stock', 'low_stock', 'out_of_stock'].includes(s)) return s
+        }
+        return 'all'
+    })
     const [sortBy, setSortBy] = useState(initialFilters?.sort_by || 'latest')
     const [appFilter, setAppFilter] = useState(initialFilters?.app_status || 'all')
     

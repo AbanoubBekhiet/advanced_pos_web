@@ -11,7 +11,6 @@ import {
     Plus,
     HelpCircle,
     LogOut,
-    Leaf,
     Settings,
     Wallet,
     Building2,
@@ -21,6 +20,7 @@ import {
     Bell,
     MapPin,
     EyeOff,
+    SlidersHorizontal,
 } from 'lucide-react'
 import api, { clearAuthToken, getUserRole, isAdmin } from '../services/api'
 
@@ -35,11 +35,12 @@ const navItems = [
     { name: 'الموردين',    icon: Truck,           href: '/suppliers' },
     { name: 'طلبات الموردين', icon: ClipboardCheck, href: '/suppliers-orders' },
     { name: 'حسابات الموردين', icon: Building2, href: '/suppliers-accounts' },
-    { name: 'إدارة الموظفين', icon: ShieldCheck,   href: '/sub-admins', adminOnly: true },
+    { name: 'الموظفين', icon: ShieldCheck, href: '/staff', adminOnly: true },
     { name: 'الإحصائيات',  icon: BarChart3,       href: '/statistics', adminOnly: true },
     { name: 'العروض',      icon: Tag,             href: '/offers' },
     { name: 'الإشعارات',   icon: Bell,            href: '/notifications' },
     { name: 'المناطق',     icon: MapPin,          href: '/regions' },
+    { name: 'تسوية المنتجات', icon: SlidersHorizontal, href: '/product-adjustments' },
     { name: 'المنتجات المخفية', icon: EyeOff,      href: '/hidden-products' },
     { name: 'الإعدادات',   icon: Settings,        href: '/settings', adminOnly: true },
 ]
@@ -73,12 +74,11 @@ export default function Sidebar({ collapsed, onToggle }) {
         >
             {/* Brand */}
             <div className="flex items-center gap-3 px-5 py-5 border-b" style={{ borderColor: '#E2E0DA' }}>
-                <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 shadow-sm"
-                    style={{ backgroundColor: '#2E5A44' }}
-                >
-                    <Leaf className="w-5 h-5 text-white" />
-                </div>
+                <img
+                    src="/logo.jpeg"
+                    alt="أبو الدهب"
+                    className="w-10 h-10 rounded-xl object-cover flex-shrink-0 shadow-sm border border-[#E2E0DA] bg-white"
+                />
                 {!collapsed && (
                     <div className="animate-fade-in min-w-0 text-right">
                         <h1 className="text-base font-bold tracking-tight leading-tight" style={{ color: '#2E5A44' }}>

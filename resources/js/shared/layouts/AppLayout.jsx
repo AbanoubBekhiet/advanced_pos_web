@@ -16,8 +16,15 @@ export default function AppLayout({ children, title, subtitle, leftScrollbar = f
             return
         }
 
-        // Sub-admins restricted from /settings and /sub-admins
-        if (role === 'sub_admin' && (path.startsWith('/settings') || path.startsWith('/sub-admins'))) {
+        // Sub-admins restricted from admin-only pages
+        if (role === 'sub_admin' && (
+            path.startsWith('/settings') ||
+            path.startsWith('/sub-admins') ||
+            path.startsWith('/employees') ||
+            path.startsWith('/workers') ||
+            path.startsWith('/staff') ||
+            path.startsWith('/statistics')
+        )) {
             window.location.href = '/pos'
             return
         }

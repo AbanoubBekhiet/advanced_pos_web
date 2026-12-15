@@ -80,10 +80,16 @@ class StatisticsController extends Controller
         $monthSales    = $this->salesInRange(now()->startOfMonth(), now()->endOfMonth());
         $monthProfit   = $this->profitInRange(now()->startOfMonth(), now()->endOfMonth());
         $monthDiscount = $this->discountInRange(now()->startOfMonth(), now()->endOfMonth());
+        $monthAdjustments = $this->adjustmentsInRange(now()->startOfMonth(), now()->endOfMonth());
+        $monthPayroll  = StaffController::totalPayrollForMonth((int) now()->year, (int) now()->month);
+        $monthNetProfit = $monthProfit - $monthPayroll['total'];
+
+        $todayAdjustments = $this->adjustmentsInRange(today(), today());
 
         $rangeSales    = $this->salesInRange($from, $to);
         $rangeProfit   = $this->profitInRange($from, $to);
         $rangeDiscount = $this->discountInRange($from, $to);
+        $rangeAdjustments = $this->adjustmentsInRange($from, $to);
         $rangeOrders   = Order::whereBetween('created_at', [
             \Carbon\Carbon::parse($from)->startOfDay(),
             \Carbon\Carbon::parse($to)->endOfDay(),
@@ -96,35 +102,53 @@ class StatisticsController extends Controller
             $label      = $monthStart->locale('ar')->translatedFormat('F Y');
             $profit     = $this->profitInRange($monthStart, $monthEnd);
             $sales      = $this->salesInRange($monthStart, $monthEnd);
+            $payroll    = StaffController::totalPayrollForMonth((int) $monthStart->year, (int) $monthStart->month);
+            $netProfit  = $profit - $payroll['total'];
 
             $last12Months[] = [
-                'label'  => $label,
-                'profit' => $this->fmt($profit),
-                'sales'  => $this->fmt($sales),
+                'label'             => $label,
+                'profit'            => $this->fmt($profit),
+                'sales'             => $this->fmt($sales),
+                'payroll'           => $this->fmt($payroll['total']),
+                'employees_payroll' => $this->fmt($payroll['employees']),
+                'workers_payroll'   => $this->fmt($payroll['workers']),
+                'net_profit'        => $this->fmt($netProfit),
+                'net_profit_raw'    => round($netProfit, 2),
             ];
         }
 
         return [
             'total_capital' => $this->fmt($totalCapital),
             'today' => [
-                'sales'    => $this->fmt($todaySales),
-                'profit'   => $this->fmt($todayProfit),
-                'orders'   => $todayOrders,
-                'discount' => $this->fmt($todayDiscount),
+                'sales'              => $this->fmt($todaySales),
+                'profit'             => $this->fmt($todayProfit),
+                'orders'             => $todayOrders,
+                'discount'           => $this->fmt($todayDiscount),
+                'adjustments_raw'    => round($todayAdjustments, 2),
+                'adjustments'        => $this->fmt($todayAdjustments),
             ],
             'month' => [
-                'sales'    => $this->fmt($monthSales),
-                'profit'   => $this->fmt($monthProfit),
-                'discount' => $this->fmt($monthDiscount),
+                'sales'             => $this->fmt($monthSales),
+                'profit'            => $this->fmt($monthProfit),
+                'discount'          => $this->fmt($monthDiscount),
+                'adjustments_raw'   => round($monthAdjustments, 2),
+                'adjustments'       => $this->fmt($monthAdjustments),
+                'payroll'           => $this->fmt($monthPayroll['total']),
+                'employees_payroll' => $this->fmt($monthPayroll['employees']),
+                'workers_payroll'   => $this->fmt($monthPayroll['workers']),
+                'net_profit'        => $this->fmt($monthNetProfit),
+                'net_profit_raw'    => round($monthNetProfit, 2),
             ],
             'last_12_months' => $last12Months,
             'range' => [
-                'sales'    => $this->fmt($rangeSales),
-                'profit'   => $this->fmt($rangeProfit),
-                'orders'   => $rangeOrders,
-                'discount' => $this->fmt($rangeDiscount),
-                'from'     => $from,
-                'to'       => $to,
+                'sales'           => $this->fmt($rangeSales),
+                'profit'          => $this->fmt($rangeProfit),
+                'orders'          => $rangeOrders,
+                'discount'        => $this->fmt($rangeDiscount),
+                'adjustments_raw' => round($rangeAdjustments, 2),
+                'adjustments'     => $this->fmt($rangeAdjustments),
+                'from'            => $from,
+                'to'              => $to,
             ],
         ];
     }
@@ -185,7 +209,19 @@ class StatisticsController extends Controller
             ->selectRaw('SUM((products_orders.price - products.cost_price) * order_returns.quantity) as rp')
             ->value('rp');
 
-        return $grossProfit - $returnedProfit;
+        $adjustmentsProfit = $this->adjustmentsInRange($from, $to);
+
+        return $grossProfit - $returnedProfit + $adjustmentsProfit;
+    }
+
+    private function adjustmentsInRange($from, $to): float
+    {
+        return (float) DB::table('product_adjustments')
+            ->whereBetween('adjustment_date', [
+                \Carbon\Carbon::parse($from)->toDateString(),
+                \Carbon\Carbon::parse($to)->toDateString(),
+            ])
+            ->sum('profit_impact');
     }
 
     private function fmt(float $value): string

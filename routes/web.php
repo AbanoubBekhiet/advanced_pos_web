@@ -28,7 +28,12 @@ Route::prefix('auth')->group(function () {
 // App Feature Pages
 Route::get('/', fn () => Inertia::render('dashboard/Index'))->name('dashboard');
 Route::get('/pos', [posController::class, 'pos'])->name('pos');
-Route::get('/products', fn () => Inertia::render('products/Index'))->name('products');
+Route::get('/products', fn (\Illuminate\Http\Request $request) => Inertia::render('products/Index', [
+    'filters' => [
+        'stock_status' => $request->query('stock_status') ?? $request->query('stock_filter') ?? 'all',
+    ],
+]))->name('products');
+Route::get('/product-adjustments', fn () => Inertia::render('products/Adjustments'))->name('product-adjustments');
 Route::get('/hidden-products', fn () => Inertia::render('products/HiddenProducts'))->name('products.hidden');
 Route::get('/orders', fn () => Inertia::render('orders/Index'))->name('orders');
 
@@ -49,13 +54,20 @@ Route::get('/suppliers/{supplier}/orders', fn ($supplier) => Inertia::render('su
 
 Route::get('/settings', [SettingsController::class, 'index'])->name('settings');
 Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
+Route::get('/profile', fn () => Inertia::render('profile/Index'))->name('profile');
 Route::get('/statistics', fn () => Inertia::render('statistics/Index'))->name('statistics');
 Route::get('/offers', fn () => Inertia::render('offers/Index'))->name('offers');
 Route::get('/notifications', fn () => Inertia::render('notifications/Index'))->name('notifications');
 Route::get('/regions', fn () => Inertia::render('regions/Index'))->name('regions');
 
-// Sub-Admin Management Page (Admin Only)
-Route::get('/sub-admins', fn () => Inertia::render('sub-admins/Index'))->name('sub-admins');
+// Admin-Only Staff Management Pages
+Route::get('/staff', fn () => Inertia::render('staff/Index'))->name('staff');
+Route::get('/staff/{id}', fn ($id) => Inertia::render('staff/Profile', ['staffId' => (int) $id]))->name('staff.show');
+Route::get('/employees', fn () => redirect('/staff'))->name('employees');
+Route::get('/employees/{id}', fn ($id) => redirect("/staff/{$id}"))->name('employees.show');
+Route::get('/workers', fn () => redirect('/staff'))->name('workers');
+Route::get('/workers/{id}', fn ($id) => redirect("/staff/{$id}"))->name('workers.show');
+Route::get('/sub-admins', fn () => redirect('/staff'))->name('sub-admins');
 
 Route::get('/active-carts', fn () => Inertia::render('active-carts/Index'))->name('active-carts');
 

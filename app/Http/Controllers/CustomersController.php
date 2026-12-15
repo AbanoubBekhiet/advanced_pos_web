@@ -17,38 +17,85 @@ use App\Exports\CustomersExport;
 
 class CustomersController extends Controller
 {
-    public function exportExcel(Request $request)
+    public static function getReportMeta(string $balanceType = 'all'): array
     {
-        $regionIds = $request->input('region_ids', []);
-        return Excel::download(new CustomersExport($regionIds), 'customers-report.xlsx');
+        return match ($balanceType) {
+            'owe' => [
+                'type' => 'owe',
+                'title' => 'تقرير العملاء اللي عليهم فلوس',
+                'filename' => 'customers-owe-report.xlsx',
+            ],
+            'credit' => [
+                'type' => 'credit',
+                'title' => 'تقرير العملاء اللي ليهم فلوس',
+                'filename' => 'customers-credit-report.xlsx',
+            ],
+            default => [
+                'type' => 'all',
+                'title' => 'تقرير كل العملاء',
+                'filename' => 'customers-report.xlsx',
+            ],
+        };
     }
 
-    public function printView(Request $request)
+    public static function buildReportCustomers(array $regionIds = [], string $balanceType = 'all')
     {
-        $regionIds = $request->input('region_ids', []);
-        
         $query = User::where('role', 'customer')
             ->with(['profile.region'])
             ->orderBy('name');
-        
-        if (!empty($regionIds) && $regionIds[0] !== 'all') {
-            $query->whereHas('profile', function($q) use ($regionIds) {
+
+        if (!empty($regionIds) && !in_array('all', $regionIds, true)) {
+            $query->whereHas('profile', function ($q) use ($regionIds) {
                 $q->whereIn('region_id', $regionIds);
             });
         }
 
-        $customers = $query->get()->map(function($user) {
-            $aggregates = \App\Models\CustomerTransaction::where('user_id', $user->id)
-                ->selectRaw('
-                    SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END) as total_debts,
-                    SUM(CASE WHEN amount < 0 THEN ABS(amount) ELSE 0 END) as total_payments
-                ')->first();
-            $balance = round(floatval($aggregates->total_debts ?? 0) - floatval($aggregates->total_payments ?? 0), 2);
-            $user->balance = $balance;
+        $balances = \App\Models\CustomerTransaction::selectRaw('user_id, SUM(amount) as total_balance')
+            ->groupBy('user_id')
+            ->pluck('total_balance', 'user_id');
+
+        $customers = $query->get()->map(function ($user) use ($balances) {
+            $user->balance = round(floatval($balances[$user->id] ?? 0), 2);
             return $user;
         });
 
-        return view('print.customers', compact('customers'));
+        if ($balanceType === 'owe') {
+            return $customers->filter(fn ($u) => $u->balance > 0)->sortByDesc('balance')->values();
+        }
+
+        if ($balanceType === 'credit') {
+            return $customers->filter(fn ($u) => $u->balance < 0)->sortBy('balance')->values();
+        }
+
+        return $customers->values();
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $regionIds = (array) $request->input('region_ids', ['all']);
+        $balanceType = (string) $request->input('balance_type', 'all');
+        $meta = self::getReportMeta($balanceType);
+
+        return Excel::download(new CustomersExport($regionIds, $meta['type']), $meta['filename']);
+    }
+
+    public function printView(Request $request)
+    {
+        $regionIds = (array) $request->input('region_ids', ['all']);
+        $balanceType = (string) $request->input('balance_type', 'all');
+        $meta = self::getReportMeta($balanceType);
+        $customers = self::buildReportCustomers($regionIds, $meta['type']);
+
+        $totalOnCustomers = round($customers->filter(fn ($c) => $c->balance > 0)->sum('balance'), 2);
+        $totalForCustomers = round($customers->filter(fn ($c) => $c->balance < 0)->sum(fn ($c) => abs($c->balance)), 2);
+
+        return view('print.customers', [
+            'customers'         => $customers,
+            'balanceType'       => $meta['type'],
+            'reportTitle'       => $meta['title'],
+            'totalOnCustomers'  => $totalOnCustomers,
+            'totalForCustomers' => $totalForCustomers,
+        ]);
     }
 
     public function index(Request $request)
@@ -126,7 +173,7 @@ class CustomersController extends Controller
             'shop_name' => 'required|string|max:255',
             'category_of_place' => 'nullable|string|max:255',
             'region_id' => 'nullable|exists:regions,id',
-        ]);
+        ], $this->arabicValidationMessages());
 
         DB::beginTransaction();
         try {
@@ -170,7 +217,7 @@ class CustomersController extends Controller
             'category_of_place' => 'nullable|string|max:255',
             'region_id' => 'nullable|exists:regions,id',
             'password' => 'nullable|string|min:6|max:255',
-        ]);
+        ], $this->arabicValidationMessages());
 
         DB::beginTransaction();
         try {
@@ -788,12 +835,18 @@ class CustomersController extends Controller
         if ($request->has('region_id') && empty($request->region_id)) {
             $request->merge(['region_id' => null]);
         }
+        if ($request->has('phone') && trim((string) $request->phone) === '') {
+            $request->merge(['phone' => null]);
+        }
+        if ($request->has('phone_number') && trim((string) $request->phone_number) === '') {
+            $request->merge(['phone_number' => null]);
+        }
 
         $request->validate([
             'name'              => 'required|string|max:255',
             'email'             => 'nullable|email|unique:users,email|max:255',
-            'phone'             => 'nullable|string|max:30',
-            'phone_number'      => 'nullable|string|max:30',
+            'phone'             => 'nullable|string|max:30|unique:profiles,phone_number',
+            'phone_number'      => 'nullable|string|max:30|unique:profiles,phone_number',
             'address'           => 'nullable|string|max:255',
             'shop_name'         => 'nullable|string|max:255',
             'category_of_place' => 'nullable|string|max:255',
@@ -802,7 +855,7 @@ class CustomersController extends Controller
             'longitude'         => 'nullable|numeric',
             'location_url'      => 'nullable|string',
             'password'          => 'nullable|string|min:6|max:255',
-        ]);
+        ], $this->arabicValidationMessages());
 
         $latitude = $request->filled('latitude') ? floatval($request->latitude) : null;
         $longitude = $request->filled('longitude') ? floatval($request->longitude) : null;
@@ -848,16 +901,23 @@ class CustomersController extends Controller
     public function apiUpdate(Request $request, $id)
     {
         $user = User::where('role', 'customer')->findOrFail($id);
+        $profileId = $user->profile ? $user->profile->id : 'NULL';
 
         if ($request->has('region_id') && empty($request->region_id)) {
             $request->merge(['region_id' => null]);
+        }
+        if ($request->has('phone') && trim((string) $request->phone) === '') {
+            $request->merge(['phone' => null]);
+        }
+        if ($request->has('phone_number') && trim((string) $request->phone_number) === '') {
+            $request->merge(['phone_number' => null]);
         }
 
         $request->validate([
             'name'              => 'required|string|max:255',
             'email'             => 'nullable|email|unique:users,email,' . $user->id . '|max:255',
-            'phone'             => 'nullable|string|max:30',
-            'phone_number'      => 'nullable|string|max:30',
+            'phone'             => 'nullable|string|max:30|unique:profiles,phone_number,' . $profileId,
+            'phone_number'      => 'nullable|string|max:30|unique:profiles,phone_number,' . $profileId,
             'address'           => 'nullable|string|max:255',
             'shop_name'         => 'nullable|string|max:255',
             'category_of_place' => 'nullable|string|max:255',
@@ -866,7 +926,7 @@ class CustomersController extends Controller
             'longitude'         => 'nullable|numeric',
             'location_url'      => 'nullable|string',
             'password'          => 'nullable|string|min:6|max:255',
-        ]);
+        ], $this->arabicValidationMessages());
 
         $latitude = $request->filled('latitude') ? floatval($request->latitude) : null;
         $longitude = $request->filled('longitude') ? floatval($request->longitude) : null;

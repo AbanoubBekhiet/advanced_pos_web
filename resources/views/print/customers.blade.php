@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>تقرير العملاء</title>
+    <title>{{ $reportTitle ?? 'تقرير العملاء' }}</title>
     <style>
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -14,7 +14,7 @@
         }
         .header {
             text-align: center;
-            margin-bottom: 30px;
+            margin-bottom: 20px;
             border-bottom: 2px solid #2E5A44;
             padding-bottom: 10px;
         }
@@ -27,6 +27,30 @@
             margin: 5px 0 0;
             color: #666;
             font-size: 14px;
+        }
+        .summary {
+            display: flex;
+            justify-content: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+        .summary-box {
+            border: 1px solid #EAE8E2;
+            background: #FAF9F6;
+            border-radius: 8px;
+            padding: 10px 18px;
+            text-align: center;
+            min-width: 150px;
+        }
+        .summary-box span {
+            display: block;
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 4px;
+        }
+        .summary-box strong {
+            font-size: 16px;
         }
         table {
             width: 100%;
@@ -76,8 +100,27 @@
     <button onclick="window.print()" class="print-btn no-print">🖨️ طباعة التقرير / تصدير كـ PDF</button>
 
     <div class="header">
-        <h1>تقرير العملاء</h1>
+        <h1>{{ $reportTitle ?? 'تقرير العملاء' }}</h1>
         <p>تاريخ الطباعة: {{ date('Y-m-d H:i') }}</p>
+    </div>
+
+    <div class="summary">
+        <div class="summary-box">
+            <span>عدد العملاء</span>
+            <strong style="color: #1A2D23;">{{ $customers->count() }}</strong>
+        </div>
+        @if(($balanceType ?? 'all') !== 'credit')
+        <div class="summary-box">
+            <span>إجمالي الفلوس اللي على العملاء</span>
+            <strong style="color: #C0392B;">{{ number_format($totalOnCustomers ?? 0, 2) }} ج.م</strong>
+        </div>
+        @endif
+        @if(($balanceType ?? 'all') !== 'owe')
+        <div class="summary-box">
+            <span>إجمالي الفلوس اللي للعملاء</span>
+            <strong style="color: #2E5A44;">{{ number_format($totalForCustomers ?? 0, 2) }} ج.م</strong>
+        </div>
+        @endif
     </div>
 
     <table>
@@ -114,8 +157,15 @@
     </table>
 
     @if($customers->isEmpty())
-        <p style="text-align: center; margin-top: 30px; color: #666;">لا توجد بيانات للعملاء في هذه المناطق.</p>
+        <p style="text-align: center; margin-top: 30px; color: #666;">لا توجد بيانات للعملاء مطابقة للاختيارات المحددة.</p>
     @endif
 
+    <script>
+        window.onload = function () {
+            setTimeout(function () {
+                window.print();
+            }, 350);
+        };
+    </script>
 </body>
 </html>

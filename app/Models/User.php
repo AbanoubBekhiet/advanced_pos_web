@@ -43,6 +43,11 @@ class User extends Authenticatable
     {
      return $this->hasOne(Profile::class);
     }
+
+    public function staffMember()
+    {
+        return $this->hasOne(StaffMember::class);
+    }
     public function orders(){
         return $this->hasMany(Order::class);
     }
