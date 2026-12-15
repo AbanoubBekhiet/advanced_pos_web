@@ -1,0 +1,920 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use App\Models\Cart;
+use App\Models\PendingCart;
+use App\Models\PendingCartItem;
+use App\Models\Product;
+use App\Models\User;
+use App\Models\Category;
+use App\Models\Order;
+use App\Models\CustomerTransaction;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Inertia\Inertia;
+
+class posController extends Controller
+{
+    /**
+     * Retrieve active cart items and selected customer from carts table for a staff user.
+     */
+    private function getActiveCartData($userId)
+    {
+        if (!$userId) {
+            return ['items' => [], 'customer' => null];
+        }
+
+        $cartRows = Cart::with(['product.media', 'product.category'])
+            ->where('user_id', $userId)
+            ->get();
+
+        $items = [];
+        $customerId = null;
+
+        foreach ($cartRows as $row) {
+            if ($row->customer_id && !$customerId) {
+                $customerId = $row->customer_id;
+            }
+
+            if ($row->product_id && $row->product) {
+                $product = $row->product;
+                $media = $product->getFirstMedia('products');
+                $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
+
+                $items[] = [
+                    'id'                      => $product->id,
+                    'name'                    => $product->name,
+                    'price'                   => floatval($row->price),
+                    'cost_price'              => floatval($product->cost_price),
+                    'stock'                   => floatval($product->stock),
+                    'unit'                    => $product->unit,
+                    'number_of_items_in_unit' => intval($product->number_of_items_in_unit),
+                    'category_name'           => optional($product->category)->name ?? 'بدون قسم',
+                    'image_url'               => $imageUrl,
+                    'quantity'                => floatval($row->quantity),
+                ];
+            }
+        }
+
+        $activeCustomer = null;
+        if ($customerId) {
+            $customer = User::where('id', $customerId)
+                ->withSum('transactions as balance', 'amount')
+                ->first();
+
+            if ($customer) {
+                $activeCustomer = [
+                    'id'      => $customer->id,
+                    'name'    => $customer->name,
+                    'balance' => floatval($customer->balance ?? 0),
+                ];
+            }
+        }
+
+        return [
+            'items'    => $items,
+            'customer' => $activeCustomer,
+        ];
+    }
+
+    public function pos(Request $request)
+    {
+        $customers = User::where('role', 'customer')
+            ->withSum('transactions as balance', 'amount')
+            ->get()
+            ->map(fn($c) => [
+                'id'      => $c->id,
+                'name'    => $c->name,
+                'balance' => floatval($c->balance ?? 0)
+            ]);
+        $categories = Category::all();
+
+        $productQuery = Product::with(['category', 'media']);
+
+        if ($request->filled('query')) {
+            $productQuery->where('name', 'like', '%' . $request->input('query') . '%');
+        }
+
+        if ($request->filled('category_id')) {
+            $productQuery->where('category_id', $request->input('category_id'));
+        }
+
+        $products = $productQuery->paginate(30);
+        $products->getCollection()->transform(function ($product) {
+            $media = $product->getFirstMedia('products');
+            $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
+            return [
+                'id'                       => $product->id,
+                'name'                     => $product->name,
+                'price'                    => floatval($product->price),
+                'cost_price'               => floatval($product->cost_price),
+                'stock'                    => floatval($product->stock),
+                'unit'                     => $product->unit,
+                'number_of_items_in_unit'  => intval($product->number_of_items_in_unit),
+                'category_name'            => optional($product->category)->name ?? 'بدون قسم',
+                'image_url'                => $imageUrl,
+            ];
+        });
+
+        // Support pending_page for infinite scroll partial reloads
+        // We load items and their product info so frontend can resume them.
+        $pendingCarts = PendingCart::with(['customer:id,name', 'items.product'])
+            ->latest()
+            ->get();
+
+        $userId = $request->user()?->id ?? auth()->id();
+        $activeCartData = $this->getActiveCartData($userId);
+
+        return Inertia::render('pos/Index', [
+            'customers'      => $customers,
+            'products'       => $products,
+            'categories'     => $categories,
+            'pendingCarts'   => $pendingCarts,
+            'activeCart'     => $activeCartData['items'],
+            'activeCustomer' => $activeCartData['customer'],
+        ]);
+    }
+
+    /**
+     * Save the current working cart as a pending (held) cart.
+     */
+    public function saveCart(Request $request)
+    {
+        Log::info('saveCart Input:', $request->all());
+        $request->validate([
+            'customer_id' => 'required|exists:users,id',
+            'items'       => 'required|array|min:1',
+            'items.*.id'  => 'required|exists:products,id',
+            'items.*.quantity' => 'required|numeric|min:0',
+            'items.*.price' => 'required|numeric|min:0',
+            'total'       => 'required|numeric|min:0',
+            'items_count' => 'required|integer|min:1',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $pendingCart = PendingCart::create([
+                'customer_id' => $request->customer_id,
+                'total'       => $request->total,
+                'items_count' => $request->items_count,
+            ]);
+
+            foreach ($request->items as $item) {
+                PendingCartItem::create([
+                    'pending_cart_id' => $pendingCart->id,
+                    'product_id'      => $item['id'],
+                    'quantity'        => $item['quantity'],
+                    'price'           => $item['price'],
+                    'total_price'     => $item['price'] * $item['quantity'],
+                ]);
+            }
+
+            // Clear working cart in database
+            $userId = auth()->id();
+            if ($userId) {
+                Cart::where('user_id', $userId)->delete();
+            }
+
+            DB::commit();
+            session()->flash('success', 'تم حفظ السلة المعلقة بنجاح');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Failed to save pending cart: ' . $e->getMessage());
+            session()->flash('error', 'فشل حفظ السلة المعلقة');
+        }
+
+        return redirect()->route('pos');
+    }
+
+    /**
+     * Swaps the current working cart with a pending cart.
+     * The current working cart is saved as pending, and the target pending cart is resumed.
+     */
+    public function swapCarts(Request $request)
+    {
+        Log::info('swapCarts Input:', $request->all());
+        $request->validate([
+            'resume_pending_cart_id' => 'required|exists:pending_carts,id',
+            // Active cart details (if active cart is not empty)
+            'customer_id'            => 'nullable|exists:users,id',
+            'items'                  => 'nullable|array',
+            'items.*.id'             => 'nullable|exists:products,id',
+            'items.*.quantity'       => 'nullable|numeric|min:0',
+            'items.*.price'          => 'nullable|numeric|min:0',
+            'total'                  => 'nullable|numeric|min:0',
+            'items_count'            => 'nullable|integer|min:1',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            // 1. If active cart has items, save it as a new pending cart
+            if (!empty($request->items)) {
+                if (!$request->customer_id) {
+                    session()->flash('error', 'يجب تحديد عميل لحفظ السلة الحالية');
+                    return redirect()->route('pos');
+                }
+
+                $pendingCart = PendingCart::create([
+                    'customer_id' => $request->customer_id,
+                    'total'       => $request->total,
+                    'items_count' => $request->items_count,
+                ]);
+
+                foreach ($request->items as $item) {
+                    PendingCartItem::create([
+                        'pending_cart_id' => $pendingCart->id,
+                        'product_id'      => $item['id'],
+                        'quantity'        => $item['quantity'],
+                        'price'           => $item['price'],
+                        'total_price'     => $item['price'] * $item['quantity'],
+                    ]);
+                }
+            }
+
+            // 2. Retrieve the pending cart to resume
+            $resumedCart = PendingCart::with(['customer:id,name', 'items.product'])->findOrFail($request->resume_pending_cart_id);
+
+            // 3. Format the data to pass back to the frontend
+            $formattedItems = [];
+            foreach ($resumedCart->items as $item) {
+                $formattedItems[] = [
+                    'id'          => $item->product->id,
+                    'name'        => $item->product->name,
+                    'price'       => floatval($item->price),
+                    'cost_price'  => floatval($item->product->cost_price),
+                    'quantity'    => floatval($item->quantity),
+                    'unit'        => $item->product->unit,
+                    'image'       => $item->product->image,
+                    'stock'       => $item->product->stock,
+                ];
+            }
+
+            $resumedData = [
+                'customer' => $resumedCart->customer,
+                'items'    => $formattedItems,
+            ];
+
+            // 4. Delete the resumed cart from the database
+            $resumedCart->delete();
+
+            // 5. Update working cart in database with resumed cart items
+            $userId = auth()->id();
+            if ($userId) {
+                Cart::where('user_id', $userId)->delete();
+                foreach ($resumedCart->items as $item) {
+                    Cart::create([
+                        'user_id'     => $userId,
+                        'customer_id' => $resumedCart->customer_id,
+                        'product_id'  => $item->product_id,
+                        'quantity'    => $item->quantity,
+                        'price'       => $item->price,
+                        'total_price' => $item->price * $item->quantity,
+                    ]);
+                }
+            }
+
+            DB::commit();
+
+            session()->flash('resumed_cart', $resumedData);
+            session()->flash('success', 'تم استدعاء السلة المعلقة بنجاح');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Failed to swap carts: ' . $e->getMessage());
+            session()->flash('error', 'حدث خطأ أثناء تبديل السلات');
+        }
+
+        return redirect()->route('pos');
+    }
+
+    /**
+     * Delete a pending cart by ID.
+     */
+    public function deletePendingCart($id)
+    {
+        $pendingCart = PendingCart::findOrFail($id);
+        $pendingCart->delete();
+
+        session()->flash('success', 'تم حذف السلة المعلقة بنجاح');
+        return redirect()->route('pos');
+    }
+
+    /**
+     * Completes making products in the cart as an order, deducts stock, and flashes details for receipt printing.
+     */
+    public function completeOrder(Request $request)
+    {
+        $request->validate([
+            'customer_id' => 'required|exists:users,id',
+            'items'       => 'required|array|min:1',
+            'items.*.id'  => 'required|exists:products,id',
+            'items.*.quantity' => 'required|numeric|min:0',
+            'items.*.price' => 'required|numeric|min:0',
+            'total_price' => 'required|numeric|min:0',
+            'payment_type' => 'required|in:كاش,آجل',
+            'paid_amount' => 'nullable|numeric|min:0',
+        ]);
+
+        $paidAmount = floatval($request->paid_amount ?? 0);
+
+        DB::beginTransaction();
+        try {
+            // Verify stock first
+            foreach ($request->items as $item) {
+                $product = Product::findOrFail($item['id']);
+                if ($product->stock < $item['quantity']) {
+                    session()->flash('error', "الكمية المطلوبة من المنتج '{$product->name}' غير متوفرة بالمخزن");
+                    return redirect()->route('pos');
+                }
+            }
+
+            // Calculate previous balance
+            $previousBalance = floatval(CustomerTransaction::where('user_id', $request->customer_id)->sum('amount'));
+            $totalPrice = floatval($request->total_price);
+            $creditUsed = 0;
+
+            if ($previousBalance < 0) {
+                $credit = abs($previousBalance);
+                $creditUsed = min($totalPrice, $credit);
+            }
+
+            $netToPay = $totalPrice - $creditUsed;
+
+            // Create Order
+            $firstProduct = $request->items[0];
+
+            $order = new Order();
+            $order->user_id          = $request->customer_id;
+            $order->product_id       = $firstProduct['id'];
+            $order->total_price      = $request->total_price;
+            $order->status           = 'completed';
+            $order->payment_type     = $request->payment_type;
+            $order->paid_amount      = $request->payment_type === 'آجل' ? $paidAmount : $netToPay;
+            $order->previous_balance = $previousBalance;
+            $order->credit_used      = $creditUsed;
+
+            if ($request->filled('original_order_id')) {
+                $order->id = intval($request->original_order_id);
+            }
+
+            if ($request->filled('original_created_at')) {
+                try {
+                    $order->created_at = \Carbon\Carbon::parse($request->original_created_at);
+                } catch (\Exception $e) {}
+            }
+
+            $order->save();
+
+            // Save order items & deduct stock
+            $receiptItems = [];
+            $totalProfit = 0;
+            foreach ($request->items as $item) {
+                $product = Product::findOrFail($item['id']);
+
+                // Insert into products_orders pivot
+                DB::table('products_orders')->insert([
+                    'order_id'    => $order->id,
+                    'product_id'  => $item['id'],
+                    'quantity'    => $item['quantity'],
+                    'price'       => $item['price'],
+                    'total_price' => $item['price'] * $item['quantity'],
+                    'created_at'  => now(),
+                    'updated_at'  => now(),
+                ]);
+
+                // Deduct stock
+                $product->decrement('stock', $item['quantity']);
+                if ($product->stock <= 0) {
+                    \App\Models\Product::where('id', $product->id)->update(['is_available_on_app' => false]);
+                }
+
+                $totalProfit += ($item['price'] - floatval($product->cost_price)) * $item['quantity'];
+
+                $receiptItems[] = [
+                    'name'                   => $product->name,
+                    'unit'                   => $product->unit ?? '',
+                    'number_of_items_in_unit'=> intval($product->number_of_items_in_unit),
+                    'quantity'               => $item['quantity'],
+                    'price'                  => $item['price'],
+                    'total_price'            => $item['price'] * $item['quantity'],
+                ];
+            }
+
+            // Update order profit
+            $order->update(['profit' => $totalProfit - floatval($order->discount ?? 0)]);
+
+            $orderLabel = '#ORD-' . str_pad($order->id, 4, '0', STR_PAD_LEFT);
+
+            // Record transaction(s)
+            if ($request->payment_type === 'كاش') {
+                if ($creditUsed > 0) {
+                    CustomerTransaction::create([
+                        'user_id'     => $request->customer_id,
+                        'order_id'    => $order->id,
+                        'amount'      => $creditUsed, // Positive debit because we are using/reducing their credit (which was negative)
+                        'description' => 'استهلاك رصيد دائن سابق - طلب ' . $orderLabel,
+                    ]);
+                }
+            } else {
+                // Record the full invoice as debt (positive = customer owes)
+                CustomerTransaction::create([
+                    'user_id'     => $request->customer_id,
+                    'order_id'    => $order->id,
+                    'amount'      => $totalPrice,
+                    'description' => 'فاتورة آجل - طلب ' . $orderLabel,
+                ]);
+
+                if ($paidAmount > 0) {
+                    CustomerTransaction::create([
+                        'user_id'     => $request->customer_id,
+                        'order_id'    => $order->id,
+                        'amount'      => -$paidAmount,
+                        'description' => 'دفعة جزئية عند الشراء - طلب ' . $orderLabel,
+                    ]);
+                }
+            }
+
+            $customer = User::with('profile')->findOrFail($request->customer_id);
+
+            // Save receipt details for frontend print modal
+            $completedOrderDetails = [
+                'order_number'      => $orderLabel,
+                'customer_name'     => $customer->name,
+                'customer_address'  => $customer->profile?->address ?? '',
+                'customer_phone'    => $customer->profile?->phone_number ?? '',
+                'date'              => now()->locale('ar')->translatedFormat('j F Y g:i a'),
+                'items'             => $receiptItems,
+                'total_price'       => $totalPrice,
+                'discount'          => floatval($order->discount ?? 0),
+                'net_total'         => $totalPrice - floatval($order->discount ?? 0),
+                'payment_type'      => $request->payment_type,
+                'paid_amount'       => $request->payment_type === 'آجل' ? $paidAmount : $netToPay,
+                'previous_balance'  => $previousBalance,
+                'credit_used'       => $creditUsed,
+            ];
+
+            // Clear working cart in database
+            $userId = auth()->id();
+            if ($userId) {
+                Cart::where('user_id', $userId)->delete();
+            }
+
+            DB::commit();
+            session()->flash('completed_order', $completedOrderDetails);
+            session()->flash('success', 'تم تسجيل الطلب وخصم الكميات بنجاح');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Failed to complete order: ' . $e->getMessage());
+            session()->flash('error', 'حدث خطأ أثناء إتمام الطلب');
+        }
+
+        return redirect()->route('pos');
+    }
+
+    public function apiPos(Request $request)
+    {
+        $customers = User::where('role', 'customer')
+            ->withSum('transactions as balance', 'amount')
+            ->get()
+            ->map(fn($c) => [
+                'id'      => $c->id,
+                'name'    => $c->name,
+                'balance' => floatval($c->balance ?? 0)
+            ]);
+        $categories = Category::all();
+
+        $productQuery = Product::with(['category', 'media']);
+
+        if ($request->filled('query')) {
+            $productQuery->where('name', 'like', '%' . $request->input('query') . '%');
+        }
+
+        if ($request->filled('category_id')) {
+            $productQuery->where('category_id', $request->input('category_id'));
+        }
+
+        $products = $productQuery->paginate(30);
+        $products->getCollection()->transform(function ($product) {
+            $media = $product->getFirstMedia('products');
+            $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
+            return [
+                'id'                       => $product->id,
+                'name'                     => $product->name,
+                'price'                    => floatval($product->price),
+                'cost_price'               => floatval($product->cost_price),
+                'stock'                    => floatval($product->stock),
+                'unit'                     => $product->unit,
+                'number_of_items_in_unit'  => intval($product->number_of_items_in_unit),
+                'category_name'            => optional($product->category)->name ?? 'بدون قسم',
+                'image_url'                => $imageUrl,
+            ];
+        });
+
+        $pendingCarts = PendingCart::with(['customer:id,name', 'items.product'])
+            ->latest()
+            ->get();
+
+        $userId = $request->user()?->id ?? auth()->id();
+        $activeCartData = $this->getActiveCartData($userId);
+
+        return response()->json([
+            'customers'      => $customers,
+            'products'       => $products,
+            'categories'     => $categories,
+            'pendingCarts'   => $pendingCarts,
+            'activeCart'     => $activeCartData['items'],
+            'activeCustomer' => $activeCartData['customer'],
+        ]);
+    }
+
+    public function apiSaveCart(Request $request)
+    {
+        $request->validate([
+            'customer_id' => 'required|exists:users,id',
+            'items'       => 'required|array|min:1',
+            'items.*.id'  => 'required|exists:products,id',
+            'items.*.quantity' => 'required|numeric|min:0',
+            'items.*.price' => 'required|numeric|min:0',
+            'total'       => 'required|numeric|min:0',
+            'items_count' => 'required|integer|min:1',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $pendingCart = PendingCart::create([
+                'customer_id' => $request->customer_id,
+                'total'       => $request->total,
+                'items_count' => $request->items_count,
+            ]);
+
+            foreach ($request->items as $item) {
+                PendingCartItem::create([
+                    'pending_cart_id' => $pendingCart->id,
+                    'product_id'      => $item['id'],
+                    'quantity'        => $item['quantity'],
+                    'price'           => $item['price'],
+                    'total_price'     => $item['price'] * $item['quantity'],
+                ]);
+            }
+
+            // Clear working cart in database
+            $userId = $request->user()?->id ?? auth()->id();
+            if ($userId) {
+                Cart::where('user_id', $userId)->delete();
+            }
+
+            DB::commit();
+            return response()->json([
+                'success' => true,
+                'message' => 'تم حفظ السلة المعلقة بنجاح',
+                'pending_cart' => $pendingCart,
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'فشل حفظ السلة المعلقة: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function apiSwapCarts(Request $request)
+    {
+        $request->validate([
+            'resume_pending_cart_id' => 'required|exists:pending_carts,id',
+            'customer_id'            => 'nullable|exists:users,id',
+            'items'                  => 'nullable|array',
+            'items.*.id'             => 'nullable|exists:products,id',
+            'items.*.quantity'       => 'nullable|numeric|min:0',
+            'items.*.price'          => 'nullable|numeric|min:0',
+            'total'                  => 'nullable|numeric|min:0',
+            'items_count'            => 'nullable|integer|min:1',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            if (!empty($request->items)) {
+                if (!$request->customer_id) {
+                    return response()->json(['success' => false, 'message' => 'يجب تحديد عميل لحفظ السلة الحالية'], 422);
+                }
+
+                $pendingCart = PendingCart::create([
+                    'customer_id' => $request->customer_id,
+                    'total'       => $request->total,
+                    'items_count' => $request->items_count,
+                ]);
+
+                foreach ($request->items as $item) {
+                    PendingCartItem::create([
+                        'pending_cart_id' => $pendingCart->id,
+                        'product_id'      => $item['id'],
+                        'quantity'        => $item['quantity'],
+                        'price'           => $item['price'],
+                        'total_price'     => $item['price'] * $item['quantity'],
+                    ]);
+                }
+            }
+
+            $resumedCart = PendingCart::with(['customer:id,name', 'items.product'])->findOrFail($request->resume_pending_cart_id);
+
+            $formattedItems = [];
+            foreach ($resumedCart->items as $item) {
+                $formattedItems[] = [
+                    'id'          => $item->product->id,
+                    'name'        => $item->product->name,
+                    'price'       => floatval($item->price),
+                    'cost_price'  => floatval($item->product->cost_price),
+                    'quantity'    => floatval($item->quantity),
+                    'unit'        => $item->product->unit,
+                    'image'       => $item->product->image,
+                    'stock'       => $item->product->stock,
+                ];
+            }
+
+            $resumedData = [
+                'customer' => $resumedCart->customer,
+                'items'    => $formattedItems,
+            ];
+
+            // Delete the resumed cart from pending_carts
+            $resumedCart->delete();
+
+            // Update working cart in database with resumed cart items
+            $userId = $request->user()?->id ?? auth()->id();
+            if ($userId) {
+                Cart::where('user_id', $userId)->delete();
+                foreach ($resumedCart->items as $item) {
+                    Cart::create([
+                        'user_id'     => $userId,
+                        'customer_id' => $resumedCart->customer_id,
+                        'product_id'  => $item->product_id,
+                        'quantity'    => $item->quantity,
+                        'price'       => $item->price,
+                        'total_price' => $item->price * $item->quantity,
+                    ]);
+                }
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'تم استدعاء السلة المعلقة بنجاح',
+                'resumed_cart' => $resumedData,
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['success' => false, 'message' => 'حدث خطأ أثناء تبديل السلات'], 500);
+        }
+    }
+
+    public function apiDeletePendingCart($id)
+    {
+        $pendingCart = PendingCart::findOrFail($id);
+        $pendingCart->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم حذف السلة المعلقة بنجاح',
+        ]);
+    }
+
+    public function apiCompleteOrder(Request $request)
+    {
+        $request->validate([
+            'customer_id' => 'required|exists:users,id',
+            'items'       => 'required|array|min:1',
+            'items.*.id'  => 'required|exists:products,id',
+            'items.*.quantity' => 'required|numeric|min:0',
+            'items.*.price' => 'required|numeric|min:0',
+            'total_price' => 'required|numeric|min:0',
+            'payment_type' => 'required|in:كاش,آجل',
+            'paid_amount' => 'nullable|numeric|min:0',
+        ]);
+
+        $paidAmount = floatval($request->paid_amount ?? 0);
+
+        DB::beginTransaction();
+        try {
+            foreach ($request->items as $item) {
+                $product = Product::findOrFail($item['id']);
+                if ($product->stock < $item['quantity']) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "الكمية المطلوبة من المنتج '{$product->name}' غير متوفرة بالمخزن"
+                    ], 422);
+                }
+            }
+
+            $previousBalance = floatval(CustomerTransaction::where('user_id', $request->customer_id)->sum('amount'));
+            $totalPrice = floatval($request->total_price);
+            $creditUsed = 0;
+
+            if ($previousBalance < 0) {
+                $credit = abs($previousBalance);
+                $creditUsed = min($totalPrice, $credit);
+            }
+
+            $netToPay = $totalPrice - $creditUsed;
+            $firstProduct = $request->items[0];
+
+            $order = new Order();
+            $order->user_id          = $request->customer_id;
+            $order->product_id       = $firstProduct['id'];
+            $order->total_price      = $request->total_price;
+            $order->status           = 'completed';
+            $order->payment_type     = $request->payment_type;
+            $order->paid_amount      = $request->payment_type === 'آجل' ? $paidAmount : $netToPay;
+            $order->previous_balance = $previousBalance;
+            $order->credit_used      = $creditUsed;
+
+            if ($request->filled('original_order_id')) {
+                $order->id = intval($request->original_order_id);
+            }
+
+            if ($request->filled('original_created_at')) {
+                try {
+                    $order->created_at = \Carbon\Carbon::parse($request->original_created_at);
+                } catch (\Exception $e) {}
+            }
+
+            $order->save();
+
+            $receiptItems = [];
+            $totalProfit = 0;
+            foreach ($request->items as $item) {
+                $product = Product::findOrFail($item['id']);
+
+                DB::table('products_orders')->insert([
+                    'order_id'    => $order->id,
+                    'product_id'  => $item['id'],
+                    'quantity'    => $item['quantity'],
+                    'price'       => $item['price'],
+                    'total_price' => $item['price'] * $item['quantity'],
+                    'created_at'  => now(),
+                    'updated_at'  => now(),
+                ]);
+
+                $product->decrement('stock', $item['quantity']);
+                if ($product->stock <= 0) {
+                    \App\Models\Product::where('id', $product->id)->update(['is_available_on_app' => false]);
+                }
+                $totalProfit += ($item['price'] - floatval($product->cost_price)) * $item['quantity'];
+
+                $receiptItems[] = [
+                    'name'                   => $product->name,
+                    'unit'                   => $product->unit ?? '',
+                    'number_of_items_in_unit'=> intval($product->number_of_items_in_unit),
+                    'quantity'               => $item['quantity'],
+                    'price'                  => $item['price'],
+                    'total_price'            => $item['price'] * $item['quantity'],
+                ];
+            }
+
+            $order->update(['profit' => $totalProfit - floatval($order->discount ?? 0)]);
+            $orderLabel = '#ORD-' . str_pad($order->id, 4, '0', STR_PAD_LEFT);
+
+            if ($request->payment_type === 'آجل') {
+                CustomerTransaction::create([
+                    'user_id'     => $request->customer_id,
+                    'order_id'    => $order->id,
+                    'amount'      => $totalPrice,
+                    'description' => 'فاتورة آجل - طلب ' . $orderLabel,
+                ]);
+
+                if ($paidAmount > 0) {
+                    CustomerTransaction::create([
+                        'user_id'     => $request->customer_id,
+                        'order_id'    => $order->id,
+                        'amount'      => -$paidAmount,
+                        'description' => 'دفعة جزئية عند الشراء - طلب ' . $orderLabel,
+                    ]);
+                }
+            }
+
+            $customer = User::with('profile')->findOrFail($request->customer_id);
+
+            $completedOrderDetails = [
+                'order_number'      => $orderLabel,
+                'customer_name'     => $customer->name,
+                'customer_address'  => $customer->profile?->address ?? '',
+                'customer_phone'    => $customer->profile?->phone_number ?? '',
+                'date'              => now()->locale('ar')->translatedFormat('j F Y g:i a'),
+                'items'             => $receiptItems,
+                'total_price'       => $totalPrice,
+                'discount'          => floatval($order->discount ?? 0),
+                'net_total'         => $totalPrice - floatval($order->discount ?? 0),
+                'payment_type'      => $request->payment_type,
+                'paid_amount'       => $request->payment_type === 'آجل' ? $paidAmount : $netToPay,
+                'previous_balance'  => $previousBalance,
+                'credit_used'       => $creditUsed,
+            ];
+
+            // Clear working cart in database
+            $userId = $request->user()?->id ?? auth()->id();
+            if ($userId) {
+                Cart::where('user_id', $userId)->delete();
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'تم تسجيل الطلب وخصم الكميات بنجاح',
+                'completed_order' => $completedOrderDetails,
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'حدث خطأ أثناء إتمام الطلب: ' . $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Get active cart items and selected customer for the authenticated staff user.
+     */
+    public function apiGetActiveCart(Request $request)
+    {
+        $userId = $request->user()?->id ?? auth()->id();
+        $activeCartData = $this->getActiveCartData($userId);
+
+        return response()->json([
+            'success'        => true,
+            'activeCart'     => $activeCartData['items'],
+            'activeCustomer' => $activeCartData['customer'],
+        ]);
+    }
+
+    /**
+     * Synchronize the working POS cart to the database carts table.
+     */
+    public function apiSyncCart(Request $request)
+    {
+        $userId = $request->user()?->id ?? auth()->id();
+        if (!$userId) {
+            return response()->json(['success' => false, 'message' => 'غير مصرح'], 401);
+        }
+
+        $request->validate([
+            'customer_id'       => 'nullable|exists:users,id',
+            'items'             => 'nullable|array',
+            'items.*.id'        => 'required|exists:products,id',
+            'items.*.quantity'  => 'required|numeric|min:0.001',
+            'items.*.price'     => 'required|numeric|min:0',
+        ]);
+
+        $items = $request->input('items', []);
+        $customerId = $request->input('customer_id');
+
+        DB::transaction(function () use ($userId, $items, $customerId) {
+            Cart::where('user_id', $userId)->delete();
+
+            if (!empty($items)) {
+                $insertData = [];
+                $now = now();
+                foreach ($items as $item) {
+                    $qty = floatval($item['quantity']);
+                    $price = floatval($item['price']);
+                    $insertData[] = [
+                        'user_id'     => $userId,
+                        'customer_id' => $customerId,
+                        'product_id'  => $item['id'],
+                        'quantity'    => $qty,
+                        'price'       => $price,
+                        'total_price' => $qty * $price,
+                        'created_at'  => $now,
+                        'updated_at'  => $now,
+                    ];
+                }
+                Cart::insert($insertData);
+            } elseif ($customerId) {
+                Cart::create([
+                    'user_id'     => $userId,
+                    'customer_id' => $customerId,
+                    'product_id'  => null,
+                    'quantity'    => 0,
+                    'price'       => 0,
+                    'total_price' => 0,
+                ]);
+            }
+        });
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Clear all rows in carts table for the current user.
+     */
+    public function apiClearCart(Request $request)
+    {
+        $userId = $request->user()?->id ?? auth()->id();
+        if ($userId) {
+            Cart::where('user_id', $userId)->delete();
+        }
+
+        return response()->json(['success' => true]);
+    }
+}
