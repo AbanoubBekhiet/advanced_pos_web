@@ -10,9 +10,8 @@ function safeParseNumber(val) {
     return parseFloat(cleaned) || 0;
 }
 
-// Silent print via hidden iframe — no print dialog shown
-export function silentPrint(html) {
-    // Remove any existing silent-print iframe
+// Fallback: hidden iframe print (used only when QZ Tray is not running on this PC)
+function browserIframePrint(html) {
     const existing = document.getElementById('__silent_print_frame')
     if (existing) existing.remove()
 
@@ -37,11 +36,27 @@ export function silentPrint(html) {
     }, 500)
 }
 
+// Silent print via QZ Tray (exact paper size + selected printer), with browser fallback
+export async function silentPrint(html, settings = {}) {
+    if (typeof window === 'undefined') return false
+    try {
+        await printHtmlWithQz(html, {
+            paperSize: settings?.receipt_size || 'A4',
+            printerName: settings?.default_printer || '',
+        })
+        return true
+    } catch (e) {
+        console.warn('QZ Tray print failed, falling back to browser print:', e)
+        browserIframePrint(html)
+        return false
+    }
+}
+
 export default function OrderDetailsModal({ order, onClose, onDiscount, onEditOrder, onFullReturn }) {
     const { appSettings } = usePage().props
     const handlePrint = () => {
         const printContent = buildPrintHTML(order, appSettings)
-        silentPrint(printContent)
+        silentPrint(printContent, appSettings)
     }
 
     return (
@@ -344,7 +359,14 @@ export function buildPrintHTML(order, appSettings = {}) {
     }).join('');
 
     const totalUnits = products.reduce((sum, p) => sum + parseFloat(p.quantity || 0), 0);
-    const pageSize = 'A5'; // Always print on A5
+    const normalizedSize = ['A4', 'A5', '80mm'].includes(receipt_size) ? receipt_size : 'A4';
+    const isThermal = normalizedSize === '80mm';
+    const isA5 = normalizedSize === 'A5';
+    const pageCss = isThermal
+        ? '@page { size: 80mm auto; margin: 2mm; }'
+        : isA5
+            ? '@page { size: A5; margin: 10mm; }'
+            : '@page { size: A4; margin: 12mm; }';
 
     let balanceHtml = '';
     if (previousBalance !== 0 || creditUsed > 0) {
@@ -387,11 +409,70 @@ export function buildPrintHTML(order, appSettings = {}) {
         ${finalBalanceText}
     </div>`;
 
+    if (isThermal) {
+        return `<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>فاتورة طباعة</title><base href="${window.location.origin}/" />
+        <style>
+            ${pageCss}
+            * { margin:0; padding:0; box-sizing:border-box; }
+            html, body { width: 76mm; max-width: 76mm; margin: 0 auto; font-family: Arial, 'Noto Sans Arabic', sans-serif; font-size: 11px; color: #000; padding: 1.5mm; }
+            .thermal-header { text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 6px; margin-bottom: 6px; }
+            .thermal-header img { max-height: 52px; max-width: 140px; object-fit: contain; margin: 0 auto 4px; display: block; }
+            .thermal-header h1 { font-size: 16px; font-weight: bold; margin-bottom: 3px; }
+            .thermal-phones { font-size: 10.5px; font-weight: bold; line-height: 1.35; }
+            .customer-box { width: 100%; border-collapse: collapse; margin-bottom: 6px; font-size: 10.5px; border: 1px solid #000; }
+            .customer-box th { background: #f2f2f2; padding: 2.5px 4px; border: 1px solid #000; text-align: right; width: 26%; }
+            .customer-box td { padding: 2.5px 4px; border: 1px solid #000; font-weight: bold; text-align: right; }
+            .items-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; border: 1px solid #000; font-size: 10.5px; }
+            .items-table th { background: #f2f2f2; padding: 3px 2px; border: 1px solid #000; text-align: center; font-weight: bold; }
+            .items-table th:first-child, .items-table td:first-child { text-align: right; }
+            .items-table td { padding: 3px 2px; border: 1px solid #000; text-align: center; }
+            .unit-count { font-size: 10.5px; font-weight: bold; margin-bottom: 5px; }
+            .totals { border-top: 1.5px solid #000; padding-top: 5px; font-size: 11px; }
+            .totals div { display: flex; justify-content: space-between; margin-bottom: 3px; }
+            .totals .net { font-size: 14px; font-weight: 900; border-top: 1px solid #000; padding-top: 4px; margin-top: 3px; }
+            .footer-note { text-align: center; font-size: 10px; border-top: 1px dashed #000; margin-top: 8px; padding-top: 5px; }
+        </style>
+        </head><body>
+        <div class="thermal-header">
+            ${logoHtml}
+            <h1>${receipt_name || 'فاتورة طلب'}</h1>
+            ${phone1 || phone2 ? `<div class="thermal-phones">📞 ${[phone1, phone2].filter(Boolean).join(' | ')}</div>` : ''}
+        </div>
+        <table class="customer-box">
+            <tr><th>العميل</th><td>${customer}</td></tr>
+            ${customerPhone ? `<tr><th>التليفون</th><td dir="ltr">${customerPhone}</td></tr>` : ''}
+            ${address && address !== '—' ? `<tr><th>العنوان</th><td>${address}</td></tr>` : ''}
+            <tr><th>التاريخ</th><td>${date}</td></tr>
+        </table>
+        <table class="items-table">
+            <thead>
+                <tr>
+                    <th>المنتج</th>
+                    <th>الكمية</th>
+                    <th>السعر</th>
+                    <th>الإجمالي</th>
+                </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+        </table>
+        <div class="unit-count">إجمالي الوحدات: <strong>${totalUnits}</strong></div>
+        <div class="totals">
+            <div style="font-weight:bold;"><span>الإجمالي</span><span>${total.toFixed(2)} ج.م</span></div>
+            ${discount > 0 ? `<div><span>الخصم</span><span>- ${discount.toFixed(2)} ج.م</span></div>` : ''}
+            <div class="net"><span>صافي الطلب</span><span>${net_total.toFixed(2)} ج.م</span></div>
+            ${balanceHtml}
+            <div style="margin-top:4px;"><span>المبلغ المدفوع</span><span style="font-weight:bold;">${paidAmount.toFixed(2)} ج.م</span></div>
+            ${finalBalanceHtml}
+        </div>
+        <div class="footer-note">شكراً لتعاملكم معنا</div>
+        </body></html>`;
+    }
+
     return `<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>فاتورة طباعة</title><base href="${window.location.origin}/" />
     <style>
-        @page { size: ${pageSize}; margin: 12mm; }
+        ${pageCss}
         * { margin:0; padding:0; box-sizing:border-box }
-        body { font-family: Arial, 'Noto Sans Arabic', sans-serif; font-size:13px; color:#111; padding: 10px; }
+        body { font-family: Arial, 'Noto Sans Arabic', sans-serif; font-size:${isA5 ? '12px' : '13px'}; color:#111; padding: ${isA5 ? '6px' : '10px'}; }
         .print-header {
             display: flex;
             justify-content: space-between;

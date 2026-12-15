@@ -3,46 +3,99 @@
 namespace App\Http\Controllers;
 
 use App\Models\Setting;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 class SettingsController extends Controller
 {
-    public function index()
+    private function buildSettingsPayload(string $logoRouteName): array
     {
         $receiptName    = Setting::get('receipt_name', 'أبو الدهب');
         $receiptLogoVal = Setting::get('receipt_logo');
-        $receiptLogoUrl = ($receiptLogoVal && Storage::disk('public')->exists($receiptLogoVal)) ? route('settings.logo') . '?v=' . md5($receiptLogoVal) : null;
+        $receiptLogoUrl = ($receiptLogoVal && Storage::disk('public')->exists($receiptLogoVal))
+            ? route($logoRouteName) . '?v=' . md5($receiptLogoVal)
+            : null;
         $receiptSize    = Setting::get('receipt_size', 'A4');
+        if (!in_array($receiptSize, ['A4', 'A5', '80mm'], true)) {
+            $receiptSize = 'A4';
+        }
+        $defaultPrinter = Setting::get('default_printer', '') ?? '';
         $phone1         = Setting::get('phone1', '');
         $phone2         = Setting::get('phone2', '');
 
-        return Inertia::render('settings/Index', [
-            'settings' => [
-                'receipt_name'     => $receiptName,
-                'receipt_logo_url' => $receiptLogoUrl,
-                'receipt_size'     => $receiptSize,
-                'phone1'           => $phone1,
-                'phone2'           => $phone2,
-            ],
-        ]);
+        $paymentType = Setting::get('pos_default_payment_type', 'آجل');
+        if (!in_array($paymentType, ['كاش', 'آجل'], true)) {
+            $paymentType = 'آجل';
+        }
+
+        $defaultPriceTier = Setting::get('pos_default_price_tier', 'wholesale');
+        if (!in_array($defaultPriceTier, ['wholesale', 'retail', 'super_wholesale', 'app'], true)) {
+            $defaultPriceTier = 'wholesale';
+        }
+
+        $showProfit = in_array((string) Setting::get('pos_show_profit', '0'), ['1', 'true'], true);
+        $autoPrint = in_array((string) Setting::get('pos_auto_print', '0'), ['1', 'true'], true);
+        $rawCustomerId = Setting::get('pos_default_customer_id', '');
+        $defaultCustomerId = ($rawCustomerId !== null && $rawCustomerId !== '') ? (int) $rawCustomerId : null;
+
+        return [
+            'receipt_name'             => $receiptName,
+            'receipt_logo_url'         => $receiptLogoUrl,
+            'receipt_size'             => $receiptSize,
+            'default_printer'          => $defaultPrinter,
+            'phone1'                   => $phone1,
+            'phone2'                   => $phone2,
+            'pos_default_payment_type' => $paymentType,
+            'pos_default_price_tier'   => $defaultPriceTier,
+            'pos_show_profit'          => $showProfit,
+            'pos_auto_print'           => $autoPrint,
+            'pos_default_customer_id'  => $defaultCustomerId,
+        ];
     }
 
-    public function update(Request $request)
+    private function validateAndSaveSettings(Request $request): void
     {
         $request->validate([
-            'receipt_name' => 'required|string|max:255',
-            'receipt_logo' => 'nullable|file|max:5120',
-            'receipt_size' => 'nullable|string',
-            'phone1'       => 'nullable|string|max:30',
-            'phone2'       => 'nullable|string|max:30',
+            'receipt_name'             => 'required|string|max:255',
+            'receipt_logo'             => 'nullable|file|max:5120',
+            'receipt_size'             => 'nullable|in:A4,A5,80mm',
+            'default_printer'          => 'nullable|string|max:255',
+            'phone1'                   => 'nullable|string|max:30',
+            'phone2'                   => 'nullable|string|max:30',
+            'pos_default_payment_type' => 'nullable|in:كاش,آجل',
+            'pos_default_price_tier'   => 'nullable|in:wholesale,retail,super_wholesale,app',
+            'pos_show_profit'          => 'nullable|boolean',
+            'pos_auto_print'           => 'nullable|boolean',
+            'pos_default_customer_id'  => 'nullable|integer|exists:users,id',
         ]);
 
         Setting::set('receipt_name', $request->receipt_name);
-        Setting::set('receipt_size', $request->receipt_size ?? 'A4');
+        Setting::set('receipt_size', $request->receipt_size ?: 'A4');
+        if ($request->has('default_printer')) {
+            $printerName = trim((string) ($request->input('default_printer') ?? ''));
+            Setting::set('default_printer', $printerName);
+        }
         Setting::set('phone1', $request->phone1 ?? '');
         Setting::set('phone2', $request->phone2 ?? '');
+
+        if ($request->has('pos_default_payment_type')) {
+            Setting::set('pos_default_payment_type', $request->input('pos_default_payment_type') ?: 'آجل');
+        }
+        if ($request->has('pos_default_price_tier')) {
+            Setting::set('pos_default_price_tier', $request->input('pos_default_price_tier') ?: 'wholesale');
+        }
+        if ($request->has('pos_show_profit')) {
+            Setting::set('pos_show_profit', $request->boolean('pos_show_profit') ? '1' : '0');
+        }
+        if ($request->has('pos_auto_print')) {
+            Setting::set('pos_auto_print', $request->boolean('pos_auto_print') ? '1' : '0');
+        }
+        if ($request->has('pos_default_customer_id')) {
+            $customerId = $request->input('pos_default_customer_id');
+            Setting::set('pos_default_customer_id', $customerId ? (string) $customerId : '');
+        }
 
         if ($request->hasFile('receipt_logo')) {
             // Delete old logo
@@ -60,6 +113,24 @@ class SettingsController extends Controller
             }
             Setting::set('receipt_logo', '');
         }
+    }
+
+    public function index()
+    {
+        $customers = User::where('role', 'customer')
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->get();
+
+        return Inertia::render('settings/Index', [
+            'settings'  => $this->buildSettingsPayload('settings.logo'),
+            'customers' => $customers,
+        ]);
+    }
+
+    public function update(Request $request)
+    {
+        $this->validateAndSaveSettings($request);
 
         session()->flash('success', 'تم حفظ الإعدادات بنجاح!');
         return redirect()->route('settings');
@@ -67,67 +138,31 @@ class SettingsController extends Controller
 
     public function apiIndex()
     {
-        $receiptName    = Setting::get('receipt_name', 'أبو الدهب');
-        $receiptLogoVal = Setting::get('receipt_logo');
-        $receiptLogoUrl = ($receiptLogoVal && Storage::disk('public')->exists($receiptLogoVal)) ? route('api.settings.logo') . '?v=' . md5($receiptLogoVal) : null;
-        $receiptSize    = Setting::get('receipt_size', 'A4');
-        $phone1         = Setting::get('phone1', '');
-        $phone2         = Setting::get('phone2', '');
+        return response()->json([
+            'settings' => $this->buildSettingsPayload('api.settings.logo'),
+        ]);
+    }
+
+    public function apiCustomers()
+    {
+        $customers = User::where('role', 'customer')
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->get();
 
         return response()->json([
-            'settings' => [
-                'receipt_name'     => $receiptName,
-                'receipt_logo_url' => $receiptLogoUrl,
-                'receipt_size'     => $receiptSize,
-                'phone1'           => $phone1,
-                'phone2'           => $phone2,
-            ],
+            'customers' => $customers,
         ]);
     }
 
     public function apiUpdate(Request $request)
     {
-        $request->validate([
-            'receipt_name' => 'required|string|max:255',
-            'receipt_logo' => 'nullable|file|max:5120',
-            'receipt_size' => 'nullable|string',
-            'phone1'       => 'nullable|string|max:30',
-            'phone2'       => 'nullable|string|max:30',
-        ]);
-
-        Setting::set('receipt_name', $request->receipt_name);
-        Setting::set('receipt_size', $request->receipt_size ?? 'A4');
-        Setting::set('phone1', $request->phone1 ?? '');
-        Setting::set('phone2', $request->phone2 ?? '');
-
-        if ($request->hasFile('receipt_logo')) {
-            $oldLogo = Setting::get('receipt_logo');
-            if ($oldLogo && Storage::disk('public')->exists($oldLogo)) {
-                Storage::disk('public')->delete($oldLogo);
-            }
-            $path = $request->file('receipt_logo')->store('settings', 'public');
-            Setting::set('receipt_logo', $path);
-        } elseif ($request->input('remove_logo') == '1') {
-            $oldLogo = Setting::get('receipt_logo');
-            if ($oldLogo && Storage::disk('public')->exists($oldLogo)) {
-                Storage::disk('public')->delete($oldLogo);
-            }
-            Setting::set('receipt_logo', '');
-        }
-
-        $receiptLogoVal = Setting::get('receipt_logo');
-        $receiptLogoUrl = ($receiptLogoVal && Storage::disk('public')->exists($receiptLogoVal)) ? route('api.settings.logo') . '?v=' . md5($receiptLogoVal) : null;
+        $this->validateAndSaveSettings($request);
 
         return response()->json([
             'success'  => true,
             'message'  => 'تم حفظ الإعدادات بنجاح!',
-            'settings' => [
-                'receipt_name'     => Setting::get('receipt_name', 'أبو الدهب'),
-                'receipt_logo_url' => $receiptLogoUrl,
-                'receipt_size'     => Setting::get('receipt_size', 'A4'),
-                'phone1'           => Setting::get('phone1', ''),
-                'phone2'           => Setting::get('phone2', ''),
-            ],
+            'settings' => $this->buildSettingsPayload('api.settings.logo'),
         ]);
     }
 

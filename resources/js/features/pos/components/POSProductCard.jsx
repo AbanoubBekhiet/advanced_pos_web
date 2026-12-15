@@ -1,11 +1,26 @@
-export default function POSProductCard({ product, onAdd }) {
+export default function POSProductCard({ product, displayPrice, onAdd, buttonRef, onKeyDown }) {
+    const shownPrice = displayPrice !== undefined && displayPrice !== null
+        ? Number(displayPrice)
+        : Number(product.wholesale_price ?? product.price ?? 0)
+
     return (
         <button
-            onClick={() => onAdd(product)}
+            ref={buttonRef}
+            type="button"
+            onClick={() => onAdd(product, { fromKeyboard: false })}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault()
+                    onAdd(product, { fromKeyboard: true })
+                    return
+                }
+                onKeyDown?.(e)
+            }}
             disabled={product.stock === 0}
             className={`
                 w-full text-right bg-white rounded-lg border border-[#EAE8E2] px-3 py-1
                 transition-all duration-150 flex flex-row items-center justify-between gap-3
+                focus:outline-none focus:border-[#2E5A44] focus:ring-2 focus:ring-[#2E5A44]/35 focus:bg-[#EEF4F1]
                 ${product.stock === 0
                     ? 'opacity-40 cursor-not-allowed'
                     : 'hover:border-[#ADCBBB] hover:shadow-sm active:scale-[0.97] cursor-pointer hover:bg-[#F7FAF8]'
@@ -35,7 +50,7 @@ export default function POSProductCard({ product, onAdd }) {
             </div>
 
             <div className="flex-shrink-0">
-                <span className="text-sm font-bold text-[#2E5A44] bg-[#EEF4F1] px-2 py-0.5 rounded-lg border border-[#ADCBBB]">{product.price.toFixed(2)} ج</span>
+                <span className="text-sm font-bold text-[#2E5A44] bg-[#EEF4F1] px-2 py-0.5 rounded-lg border border-[#ADCBBB]">{shownPrice.toFixed(2)} ج</span>
             </div>
         </button>
     )

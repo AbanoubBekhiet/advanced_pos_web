@@ -150,7 +150,7 @@ export default function OrdersIndex({
         try {
             const res = await api.get(`/orders/${order.raw_id}`)
             const html = buildPrintHTML(res.data.order, appSettings)
-            silentPrint(html)
+            silentPrint(html, appSettings)
         } catch {
             setAlert({ type: 'error', message: 'تعذر تحميل تفاصيل الطلب للطباعة' })
         } finally {

@@ -639,7 +639,7 @@ class OrdersController extends Controller
                         ], 422);
                     }
 
-                    $basePrice = floatval($product->price);
+                    $basePrice = $isAdmin ? floatval($product->wholesale_price ?? $product->price) : $product->getEffectiveAppPrice();
                     $requestedUnitPrice = isset($item['unit_price']) ? floatval($item['unit_price']) : $basePrice;
 
                     if ($activeOffer) {

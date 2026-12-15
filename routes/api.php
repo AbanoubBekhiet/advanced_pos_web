@@ -11,6 +11,7 @@ use App\Http\Controllers\posController;
 use App\Http\Controllers\SuppliersController;
 use App\Http\Controllers\StatisticsController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\QzController;
 use App\Http\Controllers\OffersController;
 use App\Http\Controllers\WishlistController;
 use App\Http\Controllers\CustomerCartController;
@@ -38,9 +39,10 @@ Route::prefix('auth')->group(function () {
     Route::post('/verify-reset-code', [AuthController::class, 'apiVerifyResetCode']);
 });
 
-// App settings public endpoints
+// App settings & QZ Tray public certificate endpoints
 Route::get('/settings-logo', [SettingsController::class, 'getLogo'])->name('api.settings.logo');
 Route::get('/settings', [SettingsController::class, 'apiIndex']);
+Route::get('/qz/certificate', [QzController::class, 'certificate']);
 
 // Protected API Routes (Requires Sanctum Bearer Token)
 Route::middleware('auth:sanctum')->group(function () {
@@ -164,8 +166,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/suppliers/{supplier}/account', [SuppliersController::class, 'apiAccountDetails']);
         Route::post('/suppliers/{supplier}/transaction', [SuppliersController::class, 'apiAddTransaction']);
 
-        // Settings
+        // Settings & QZ Tray Signing
+        Route::get('/settings/customers', [SettingsController::class, 'apiCustomers']);
         Route::post('/settings', [SettingsController::class, 'apiUpdate']);
+        Route::post('/qz/sign', [QzController::class, 'sign']);
 
         // Statistics
         Route::get('/statistics', [StatisticsController::class, 'apiIndex']);

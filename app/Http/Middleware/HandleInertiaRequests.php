@@ -57,25 +57,68 @@ class HandleInertiaRequests extends Middleware
     private function getAppSettings(): array
     {
         try {
-            $receiptName    = \App\Models\Setting::where('key', 'receipt_name')->value('value') ?? 'أبو الدهب';
-            $receiptLogoVal = \App\Models\Setting::where('key', 'receipt_logo')->value('value');
-            $receiptSize    = \App\Models\Setting::where('key', 'receipt_size')->value('value') ?? 'A4';
-            $phone1         = \App\Models\Setting::where('key', 'phone1')->value('value') ?? '';
-            $phone2         = \App\Models\Setting::where('key', 'phone2')->value('value') ?? '';
+            $keys = [
+                'receipt_name',
+                'receipt_logo',
+                'receipt_size',
+                'default_printer',
+                'phone1',
+                'phone2',
+                'pos_default_payment_type',
+                'pos_default_price_tier',
+                'pos_show_profit',
+                'pos_auto_print',
+                'pos_default_customer_id',
+            ];
+            $settings = \App\Models\Setting::whereIn('key', $keys)->pluck('value', 'key');
+
+            $receiptName = $settings->get('receipt_name') ?? 'أبو الدهب';
+            $receiptLogoVal = $settings->get('receipt_logo');
+            $receiptSize = in_array($settings->get('receipt_size'), ['A4', 'A5', '80mm'], true)
+                ? $settings->get('receipt_size')
+                : 'A4';
+            $defaultPrinter = $settings->get('default_printer') ?? '';
+            $phone1 = $settings->get('phone1') ?? '';
+            $phone2 = $settings->get('phone2') ?? '';
+            $posDefaultPaymentType = in_array($settings->get('pos_default_payment_type'), ['كاش', 'آجل'], true)
+                ? $settings->get('pos_default_payment_type')
+                : 'آجل';
+            $posDefaultPriceTier = in_array($settings->get('pos_default_price_tier'), ['wholesale', 'retail', 'super_wholesale', 'app'], true)
+                ? $settings->get('pos_default_price_tier')
+                : 'wholesale';
+            $posShowProfit = in_array((string) $settings->get('pos_show_profit'), ['1', 'true'], true);
+            $posAutoPrint = in_array((string) $settings->get('pos_auto_print'), ['1', 'true'], true);
+            $rawDefaultCustomerId = $settings->get('pos_default_customer_id');
+            $posDefaultCustomerId = ($rawDefaultCustomerId !== null && $rawDefaultCustomerId !== '')
+                ? (int) $rawDefaultCustomerId
+                : null;
+
             return [
-                'receipt_name'     => $receiptName,
-                'receipt_logo_url' => $receiptLogoVal ? route('settings.logo') . '?v=' . md5($receiptLogoVal) : null,
-                'receipt_size'     => $receiptSize,
-                'phone1'           => $phone1,
-                'phone2'           => $phone2,
+                'receipt_name'             => $receiptName,
+                'receipt_logo_url'         => $receiptLogoVal ? route('settings.logo') . '?v=' . md5($receiptLogoVal) : null,
+                'receipt_size'             => $receiptSize,
+                'default_printer'          => $defaultPrinter,
+                'phone1'                   => $phone1,
+                'phone2'                   => $phone2,
+                'pos_default_payment_type' => $posDefaultPaymentType,
+                'pos_default_price_tier'   => $posDefaultPriceTier,
+                'pos_show_profit'          => $posShowProfit,
+                'pos_auto_print'           => $posAutoPrint,
+                'pos_default_customer_id'  => $posDefaultCustomerId,
             ];
         } catch (\Exception $e) {
             return [
-                'receipt_name'     => 'أبو الدهب',
-                'receipt_logo_url' => null,
-                'receipt_size'     => 'A4',
-                'phone1'           => '',
-                'phone2'           => '',
+                'receipt_name'             => 'أبو الدهب',
+                'receipt_logo_url'         => null,
+                'receipt_size'             => 'A4',
+                'default_printer'          => '',
+                'phone1'                   => '',
+                'phone2'                   => '',
+                'pos_default_payment_type' => 'آجل',
+                'pos_default_price_tier'   => 'wholesale',
+                'pos_show_profit'          => false,
+                'pos_auto_print'           => false,
+                'pos_default_customer_id'  => null,
             ];
         }
     }

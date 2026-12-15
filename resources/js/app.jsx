@@ -3,7 +3,7 @@ import { createInertiaApp } from '@inertiajs/react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const queryClient = new QueryClient({
+const queryClientOptions = {
     defaultOptions: {
         queries: {
             refetchOnWindowFocus: false,
@@ -11,7 +11,9 @@ const queryClient = new QueryClient({
             staleTime: 1000 * 60 * 5, // 5 minutes
         },
     },
-})
+}
+
+const clientQueryClient = new QueryClient(queryClientOptions)
 
 createInertiaApp({
     resolve: (name) => {
@@ -19,10 +21,15 @@ createInertiaApp({
         return pages[`./features/${name}.jsx`].default
     },
     setup({ el, App, props }) {
-        createRoot(el).render(
+        const queryClient = el ? clientQueryClient : new QueryClient(queryClientOptions)
+        const app = (
             <QueryClientProvider client={queryClient}>
                 <App {...props} />
             </QueryClientProvider>
         )
+
+        if (!el) return app
+
+        createRoot(el).render(app)
     },
 })

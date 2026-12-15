@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, router, usePage } from '@inertiajs/react'
-import OrderDetailsModal, { buildPrintHTML } from '../../orders/components/OrderDetailsModal'
+import OrderDetailsModal, { buildPrintHTML, silentPrint } from '../../orders/components/OrderDetailsModal'
 import DiscountModal from '../../orders/components/DiscountModal'
 import OrderRow from '../../orders/components/OrderRow'
 import api from '../../../shared/services/api'
@@ -25,11 +25,7 @@ export default function RecentOrders({ recentOrders = [] }) {
     const handlePrint = (order) => {
         fetchFull(order, (fullOrder) => {
             const html = buildPrintHTML(fullOrder, appSettings || {})
-            const w = window.open('', '_blank', 'width=800,height=700')
-            w.document.write(html)
-            w.document.close()
-            w.focus()
-            setTimeout(() => { w.print(); w.close() }, 400)
+            silentPrint(html, appSettings || {})
         })
     }
 

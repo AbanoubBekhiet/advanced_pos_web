@@ -7,6 +7,107 @@ import CategoryFilter from './components/CategoryFilter'
 import { Plus, LayoutGrid, List, Edit2, Trash2, X, Image as ImageIcon, UploadCloud, Info, Download, Tag, Printer, ChevronUp, ChevronDown, Check, History, Truck } from 'lucide-react'
 import api, { getLogoUrl } from '../../shared/services/api'
 
+function ProductPricingFields({ formData, setFormData, formErrors }) {
+    return (
+        <div className="p-4 rounded-2xl border border-[#EAE8E2] bg-[#FAF9F6] space-y-3">
+            <h4 className="text-xs font-bold text-[#1A2D23]">أسعار المنتج</h4>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div>
+                    <label className="block text-xs font-bold mb-1 text-[#2E5A44]">سعر الجملة (الافتراضي) *</label>
+                    <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="0.00"
+                        value={formData.wholesale_price}
+                        onWheel={(e) => e.target.blur()}
+                        onChange={(e) => setFormData(prev => ({
+                            ...prev,
+                            wholesale_price: e.target.value,
+                            price: e.target.value,
+                        }))}
+                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-bold bg-white border border-[#ADCBBB] text-[#1A2D23]"
+                        required
+                    />
+                    {(formErrors.wholesale_price || formErrors.price) && (
+                        <p className="text-xs text-[#C0392B] mt-1">{formErrors.wholesale_price || formErrors.price}</p>
+                    )}
+                </div>
+                <div>
+                    <label className="block text-xs font-semibold mb-1 text-[#5C5950]">سعر التجزئة</label>
+                    <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="اختياري"
+                        value={formData.retail_price}
+                        onWheel={(e) => e.target.blur()}
+                        onChange={(e) => setFormData(prev => ({ ...prev, retail_price: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#E2E0DA] text-[#1A2D23]"
+                    />
+                    {formErrors.retail_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.retail_price}</p>}
+                </div>
+                <div>
+                    <label className="block text-xs font-semibold mb-1 text-[#5C5950]">سعر جملة الجملة</label>
+                    <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="اختياري"
+                        value={formData.super_wholesale_price}
+                        onWheel={(e) => e.target.blur()}
+                        onChange={(e) => setFormData(prev => ({ ...prev, super_wholesale_price: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#E2E0DA] text-[#1A2D23]"
+                    />
+                    {formErrors.super_wholesale_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.super_wholesale_price}</p>}
+                </div>
+                <div>
+                    <label className="block text-xs font-semibold mb-1 text-[#5C5950]">سعر التطبيق</label>
+                    <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="نفس سعر الجملة"
+                        value={formData.app_price}
+                        onWheel={(e) => e.target.blur()}
+                        onChange={(e) => setFormData(prev => ({ ...prev, app_price: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#E2E0DA] text-[#1A2D23]"
+                    />
+                    {formErrors.app_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.app_price}</p>}
+                </div>
+                <div>
+                    <label className="block text-xs font-bold mb-1 text-[#C0392B]">أقل سعر بيع (حد أدنى)</label>
+                    <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="غير محدد"
+                        value={formData.min_price}
+                        onWheel={(e) => e.target.blur()}
+                        onChange={(e) => setFormData(prev => ({ ...prev, min_price: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#F5C2C0] text-[#1A2D23]"
+                    />
+                    {formErrors.min_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.min_price}</p>}
+                </div>
+                <div>
+                    <label className="block text-xs font-semibold mb-1 text-[#5C5950]">سعر التكلفة</label>
+                    <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="0.00"
+                        value={formData.cost_price}
+                        onWheel={(e) => e.target.blur()}
+                        onChange={(e) => setFormData(prev => ({ ...prev, cost_price: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#FDE68A] text-[#1A2D23]"
+                    />
+                    {formErrors.cost_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.cost_price}</p>}
+                </div>
+            </div>
+        </div>
+    )
+}
+
 export default function ProductsIndex({ products: initialProducts, total_count: initialTotalCount, categories: initialCategories, filters: initialFilters }) {
     const queryClient = useQueryClient()
     const [alert, setAlert] = useState(null)
@@ -164,6 +265,11 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
     const [formData, setFormData] = useState({
         name: '',
         price: '',
+        wholesale_price: '',
+        retail_price: '',
+        super_wholesale_price: '',
+        app_price: '',
+        min_price: '',
         cost_price: '',
         stock: '',
         unit: 'علبة',
@@ -394,6 +500,11 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
         setFormData({
             name: '',
             price: '',
+            wholesale_price: '',
+            retail_price: '',
+            super_wholesale_price: '',
+            app_price: '',
+            min_price: '',
             cost_price: '',
             stock: '',
             unit: 'علبة',
@@ -411,9 +522,15 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
     const openEditModal = (product) => {
         setFormErrors({})
         setEditingProduct(product)
+        const wholesale = product.wholesale_price ?? product.price ?? ''
         setFormData({
             name: product.name,
-            price: product.price,
+            price: wholesale,
+            wholesale_price: wholesale,
+            retail_price: product.retail_price ?? '',
+            super_wholesale_price: product.super_wholesale_price ?? '',
+            app_price: product.app_price ?? '',
+            min_price: product.min_price ?? '',
             cost_price: product.cost_price || '',
             stock: product.stock,
             unit: product.unit,
@@ -738,7 +855,29 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                         </div>
                                     </td>
                                     <td className="px-5 py-1.5 text-sm text-[#7C7870] hidden sm:table-cell">{product.category_name}</td>
-                                    <td className="px-5 py-1.5 text-sm font-bold text-[#1A2D23]">{product.price.toFixed(2)}</td>
+                                    <td className="px-5 py-1.5">
+                                        <div className="flex flex-col gap-0.5">
+                                            <span className="text-sm font-bold text-[#1A2D23]">
+                                                {(product.wholesale_price ?? product.price).toFixed(2)} ج
+                                            </span>
+                                            {(product.retail_price != null || product.super_wholesale_price != null || product.app_price != null || product.min_price != null) && (
+                                                <div className="flex items-center gap-1 flex-wrap text-[10px] font-semibold">
+                                                    {product.retail_price != null && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950]">تجزئة: {Number(product.retail_price).toFixed(2)}</span>
+                                                    )}
+                                                    {product.super_wholesale_price != null && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950]">ج.ج: {Number(product.super_wholesale_price).toFixed(2)}</span>
+                                                    )}
+                                                    {product.app_price != null && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-[#EEF4F1] border border-[#ADCBBB] text-[#2E5A44]">تطبيق: {Number(product.app_price).toFixed(2)}</span>
+                                                    )}
+                                                    {product.min_price != null && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-[#FDEEEC] border border-[#F5C2C0] text-[#C0392B]">أدنى: {Number(product.min_price).toFixed(2)}</span>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </td>
                                     <td className="px-5 py-1.5 hidden lg:table-cell">
                                         {product.cost_price > 0
                                             ? <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#FEF3C7', color: '#92400E' }}>{product.cost_price.toFixed(2)} ج.م</span>
@@ -1105,26 +1244,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                             </div>
 
                             {/* Price row */}
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>سعر البيع</label>
-                                    <input type="number" step="0.01" placeholder="0.00" value={formData.price}
-                                        onWheel={(e) => e.target.blur()}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, price: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
-                                        style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }} required />
-                                    {formErrors.price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.price}</p>}
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>سعر التكلفة</label>
-                                    <input type="number" step="0.01" placeholder="0.00" value={formData.cost_price}
-                                        onWheel={(e) => e.target.blur()}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, cost_price: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
-                                        style={{ backgroundColor: '#F4F3EF', border: '1px solid #FDE68A', color: '#1A2D23' }} />
-                                    {formErrors.cost_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.cost_price}</p>}
-                                </div>
-                            </div>
+                            <ProductPricingFields formData={formData} setFormData={setFormData} formErrors={formErrors} />
                             {/* Stock / Unit / Items row */}
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>
@@ -1315,26 +1435,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                             </div>
 
                             {/* Price row */}
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>سعر البيع</label>
-                                    <input type="number" step="0.01" placeholder="0.00" value={formData.price}
-                                        onWheel={(e) => e.target.blur()}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, price: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
-                                        style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }} required />
-                                    {formErrors.price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.price}</p>}
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>سعر التكلفة</label>
-                                    <input type="number" step="0.01" placeholder="0.00" value={formData.cost_price}
-                                        onWheel={(e) => e.target.blur()}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, cost_price: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
-                                        style={{ backgroundColor: '#F4F3EF', border: '1px solid #FDE68A', color: '#1A2D23' }} />
-                                    {formErrors.cost_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.cost_price}</p>}
-                                </div>
-                            </div>
+                            <ProductPricingFields formData={formData} setFormData={setFormData} formErrors={formErrors} />
                             {/* Stock / Unit / Items row */}
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>

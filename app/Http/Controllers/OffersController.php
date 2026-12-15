@@ -80,12 +80,10 @@ class OffersController extends Controller
             ->update(['is_active' => false]);
 
         // Save original values. If a previous offer had mutated the base price, recover true original price
-        $originalPrice = floatval($product->price);
+        $originalPrice = $product->getEffectiveAppPrice();
         $lastOffer = Offer::where('product_id', $product->id)->latest()->first();
-        if ($lastOffer && $lastOffer->original_price > 0 && abs(floatval($product->price) - floatval($lastOffer->offer_price)) < 0.01) {
+        if ($lastOffer && $lastOffer->original_price > 0 && abs($originalPrice - floatval($lastOffer->offer_price)) < 0.01) {
             $originalPrice = floatval($lastOffer->original_price);
-            // Restore true base price in products table if previously mutated
-            $product->update(['price' => $originalPrice]);
         }
         $originalMaxQty = $product->max_app_order_quantity;
 
@@ -213,7 +211,7 @@ class OffersController extends Controller
             'product'               => $product ? [
                 'id'                      => $product->id,
                 'name'                    => $product->name,
-                'price'                   => floatval($product->price),
+                'price'                   => $product->getEffectiveAppPrice(),
                 'stock'                   => floatval($product->stock),
                 'unit'                    => $product->unit,
                 'number_of_items_in_unit' => intval($product->number_of_items_in_unit),

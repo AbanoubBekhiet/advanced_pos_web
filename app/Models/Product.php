@@ -16,12 +16,25 @@ class Product extends Model implements HasMedia
             if ($product->stock <= 0 && !$product->isDirty('is_available_on_app')) {
                 $product->is_available_on_app = false;
             }
+
+            if ($product->isDirty('wholesale_price') && $product->wholesale_price !== null) {
+                $product->price = $product->wholesale_price;
+            } elseif ($product->isDirty('price') && $product->price !== null) {
+                $product->wholesale_price = $product->price;
+            } elseif ($product->wholesale_price === null && $product->price !== null) {
+                $product->wholesale_price = $product->price;
+            }
         });
     }
 
     protected $fillable = [
         'name',
         'price',
+        'wholesale_price',
+        'retail_price',
+        'super_wholesale_price',
+        'app_price',
+        'min_price',
         'cost_price',
         'description',
         'is_available_on_app',
@@ -36,9 +49,32 @@ class Product extends Model implements HasMedia
         'is_available_on_app'    => 'boolean',
         'max_app_order_quantity' => 'integer',
         'price'                  => 'decimal:2',
+        'wholesale_price'        => 'decimal:2',
+        'retail_price'           => 'decimal:2',
+        'super_wholesale_price'  => 'decimal:2',
+        'app_price'              => 'decimal:2',
+        'min_price'              => 'decimal:2',
         'cost_price'             => 'decimal:2',
         'stock'                  => 'float',
     ];
+
+    public function getEffectiveAppPrice(): float
+    {
+        return floatval($this->app_price ?? $this->wholesale_price ?? $this->price);
+    }
+
+    public function toPricingArray(): array
+    {
+        $wholesale = floatval($this->wholesale_price ?? $this->price);
+        return [
+            'price'                 => $wholesale,
+            'wholesale_price'       => $wholesale,
+            'retail_price'          => $this->retail_price !== null ? floatval($this->retail_price) : null,
+            'super_wholesale_price' => $this->super_wholesale_price !== null ? floatval($this->super_wholesale_price) : null,
+            'app_price'             => $this->app_price !== null ? floatval($this->app_price) : null,
+            'min_price'             => $this->min_price !== null ? floatval($this->min_price) : null,
+        ];
+    }
 
     public function category(){
         return $this->belongsTo(Category::class);

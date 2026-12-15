@@ -1,10 +1,34 @@
 import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { router } from '@inertiajs/react'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { Store, Save, UploadCloud, X, CheckCircle, AlertCircle, Image as ImageIcon, Phone, FileText } from 'lucide-react'
+import {
+    Store, Save, UploadCloud, X, CheckCircle, AlertCircle,
+    Image as ImageIcon, Phone, ShoppingBag, Banknote, CreditCard,
+    TrendingUp, User, Search, ChevronDown, Printer, FileText, RefreshCw,
+    Download, Wifi, WifiOff
+} from 'lucide-react'
 import api from '../../shared/services/api'
+import { discoverQzPrinters, printHtmlWithQz, QZ_CERTIFICATE_DOWNLOAD_URL } from '../../shared/services/qzTray'
 
-export default function SettingsIndex({ settings: initialSettings = {} }) {
+function buildTestReceiptHTML(size, storeName) {
+    const width = size === '80mm' ? '76mm' : '100%'
+    const font = size === '80mm' ? '12px' : '15px'
+    return `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><style>
+        body { font-family: Tahoma, Arial, sans-serif; margin: 0; padding: 0; width: ${width}; font-size: ${font}; color: #000; }
+        .c { text-align: center; } h2 { margin: 4px 0; } hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+    </style></head><body>
+        <div class="c"><h2>${storeName || 'أبو الدهب'}</h2><div>طباعة تجريبية عبر QZ Tray</div></div>
+        <hr/><div>حجم الورقة: ${size}</div><div>التاريخ: ${new Date().toLocaleString('ar-EG')}</div><hr/>
+        <div class="c">✓ الطابعة تعمل بنجاح</div>
+    </body></html>`
+}
+
+export default function SettingsIndex({
+    settings: initialSettings = {},
+    customers: initialCustomers = [],
+    printers: initialPrinters = [],
+}) {
     const queryClient = useQueryClient()
     const [alert, setAlert] = useState(null)
 
@@ -18,17 +42,57 @@ export default function SettingsIndex({ settings: initialSettings = {} }) {
         initialData: initialSettings,
     })
 
+    // React Query: Fetch Customers for default POS customer selector
+    const { data: customers = initialCustomers } = useQuery({
+        queryKey: ['settings-customers'],
+        queryFn: async () => {
+            const res = await api.get('/settings/customers')
+            return res.data.customers || []
+        },
+        initialData: initialCustomers,
+    })
+
+    // QZ Tray: discover printers on THIS cashier PC (client-side only)
+    const {
+        data: qzState = { connected: false, printers: initialPrinters, defaultPrinter: '' },
+        isFetching: isRefreshingPrinters,
+        refetch: refetchPrinters,
+    } = useQuery({
+        queryKey: ['qz-printers'],
+        queryFn: discoverQzPrinters,
+        enabled: typeof window !== 'undefined',
+        staleTime: 0,
+        refetchOnWindowFocus: false,
+    })
+    const printers = qzState?.printers || []
+    const qzConnected = !!qzState?.connected
+    const [isTestPrinting, setIsTestPrinting] = useState(false)
+
     const settings = settingsData
 
-    const [receiptName, setReceiptName] = useState(settings.receipt_name || 'أبو الدهب')
-    const [phone1, setPhone1]           = useState(settings.phone1 || '')
-    const [phone2, setPhone2]           = useState(settings.phone2 || '')
-    const [receiptSize, setReceiptSize] = useState(settings.receipt_size || 'A4')
+    const [receiptName, setReceiptName]       = useState(settings.receipt_name || 'أبو الدهب')
+    const [phone1, setPhone1]                 = useState(settings.phone1 || '')
+    const [phone2, setPhone2]                 = useState(settings.phone2 || '')
+    const [receiptSize, setReceiptSize]       = useState(settings.receipt_size || 'A4')
+    const [defaultPrinter, setDefaultPrinter] = useState(settings.default_printer || '')
     const [logoFile, setLogoFile]       = useState(null)
     const [logoPreview, setLogoPreview] = useState(settings.receipt_logo_url || null)
     const [logoRemoved, setLogoRemoved] = useState(false)
+
+    // POS settings
+    const [defaultPaymentType, setDefaultPaymentType] = useState(settings.pos_default_payment_type || 'آجل')
+    const [defaultPriceTier, setDefaultPriceTier]     = useState(settings.pos_default_price_tier || 'wholesale')
+    const [showProfit, setShowProfit]                 = useState(Boolean(settings.pos_show_profit))
+    const [autoPrint, setAutoPrint]                   = useState(Boolean(settings.pos_auto_print))
+    const [defaultCustomerId, setDefaultCustomerId]   = useState(
+        settings.pos_default_customer_id ? String(settings.pos_default_customer_id) : ''
+    )
+    const [customerSearch, setCustomerSearch]         = useState('')
+    const [showCustomerDropdown, setShowCustomerDropdown] = useState(false)
+
     const [isInitialized, setIsInitialized] = useState(false)
     const fileRef = useRef(null)
+    const customerDropdownRef = useRef(null)
 
     useEffect(() => {
         if (!isInitialized && settingsData && Object.keys(settingsData).length > 0) {
@@ -36,12 +100,28 @@ export default function SettingsIndex({ settings: initialSettings = {} }) {
             setPhone1(settingsData.phone1 || '')
             setPhone2(settingsData.phone2 || '')
             setReceiptSize(settingsData.receipt_size || 'A4')
+            setDefaultPrinter(settingsData.default_printer || '')
+            setDefaultPaymentType(settingsData.pos_default_payment_type || 'آجل')
+            setDefaultPriceTier(settingsData.pos_default_price_tier || 'wholesale')
+            setShowProfit(Boolean(settingsData.pos_show_profit))
+            setAutoPrint(Boolean(settingsData.pos_auto_print))
+            setDefaultCustomerId(settingsData.pos_default_customer_id ? String(settingsData.pos_default_customer_id) : '')
             if (settingsData.receipt_logo_url) {
                 setLogoPreview(settingsData.receipt_logo_url)
             }
             setIsInitialized(true)
         }
     }, [settingsData, isInitialized])
+
+    useEffect(() => {
+        const handleOutside = (e) => {
+            if (customerDropdownRef.current && !customerDropdownRef.current.contains(e.target)) {
+                setShowCustomerDropdown(false)
+            }
+        }
+        document.addEventListener('mousedown', handleOutside)
+        return () => document.removeEventListener('mousedown', handleOutside)
+    }, [])
 
     // Update Settings Mutation
     const updateMutation = useMutation({
@@ -52,15 +132,24 @@ export default function SettingsIndex({ settings: initialSettings = {} }) {
         onSuccess: (data) => {
             setAlert({ type: 'success', message: data.message || 'تم حفظ الإعدادات بنجاح!' })
             if (data.settings) {
+                queryClient.setQueryData(['settings'], data.settings)
                 setReceiptName(data.settings.receipt_name || 'أبو الدهب')
                 setPhone1(data.settings.phone1 || '')
                 setPhone2(data.settings.phone2 || '')
                 setReceiptSize(data.settings.receipt_size || 'A4')
+                setDefaultPrinter(data.settings.default_printer || '')
                 setLogoPreview(data.settings.receipt_logo_url || null)
+                setDefaultPaymentType(data.settings.pos_default_payment_type || 'آجل')
+                setDefaultPriceTier(data.settings.pos_default_price_tier || 'wholesale')
+                setShowProfit(Boolean(data.settings.pos_show_profit))
+                setAutoPrint(Boolean(data.settings.pos_auto_print))
+                setDefaultCustomerId(data.settings.pos_default_customer_id ? String(data.settings.pos_default_customer_id) : '')
                 setLogoFile(null)
                 setLogoRemoved(false)
             }
             queryClient.invalidateQueries({ queryKey: ['settings'] })
+
+            router.reload({ only: ['appSettings'] })
         },
         onError: (err) => {
             setAlert({ type: 'error', message: err.response?.data?.message || 'حدث خطأ أثناء حفظ الإعدادات' })
@@ -88,13 +177,24 @@ export default function SettingsIndex({ settings: initialSettings = {} }) {
         const formData = new FormData()
         formData.append('receipt_name', receiptName)
         formData.append('receipt_size', receiptSize)
+        formData.append('default_printer', defaultPrinter || '')
         formData.append('phone1', phone1)
         formData.append('phone2', phone2)
+        formData.append('pos_default_payment_type', defaultPaymentType)
+        formData.append('pos_default_price_tier', defaultPriceTier)
+        formData.append('pos_show_profit', showProfit ? '1' : '0')
+        formData.append('pos_auto_print', autoPrint ? '1' : '0')
+        formData.append('pos_default_customer_id', defaultCustomerId || '')
         if (logoFile) formData.append('receipt_logo', logoFile)
         if (logoRemoved && !logoFile) formData.append('remove_logo', '1')
 
         updateMutation.mutate(formData)
     }
+
+    const selectedDefaultCustomer = customers.find(c => String(c.id) === String(defaultCustomerId)) || null
+    const filteredCustomers = customers.filter(c =>
+        c.name.toLowerCase().includes(customerSearch.toLowerCase())
+    )
 
     const processing = updateMutation.isPending
 
@@ -259,6 +359,462 @@ export default function SettingsIndex({ settings: initialSettings = {} }) {
                             {logoPreview && (
                                 <input ref={fileRef} type="file" accept="image/*" onChange={handleLogoChange} className="hidden" />
                             )}
+                        </div>
+
+                        {/* Divider */}
+                        <div style={{ borderTop: '1px solid #EAE8E2' }} />
+
+                        {/* Receipt Paper Size */}
+                        <div>
+                            <label className="flex items-center gap-2 text-sm font-bold mb-1" style={{ color: '#1A2D23' }}>
+                                <FileText className="w-4 h-4" style={{ color: '#2E5A44' }} />
+                                حجم ورق الفاتورة
+                            </label>
+                            <p className="text-xs mb-3" style={{ color: '#9A978F' }}>
+                                اختر مقاس الورق المستخدم لطباعة الفواتير تلقائياً
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                {[
+                                    { key: 'A4', title: 'A4', desc: 'ورقة كاملة (210 × 297 مم)' },
+                                    { key: 'A5', title: 'A5', desc: 'نصف ورقة (148 × 210 مم)' },
+                                    { key: '80mm', title: '80 مللي', desc: 'رول كاشير حراري (80mm)' },
+                                ].map((size) => {
+                                    const active = receiptSize === size.key
+                                    return (
+                                        <button
+                                            key={size.key}
+                                            type="button"
+                                            onClick={() => setReceiptSize(size.key)}
+                                            className="flex flex-col items-start p-3.5 rounded-xl text-right transition-all cursor-pointer"
+                                            style={active
+                                                ? { backgroundColor: '#EEF4F1', border: '1.5px solid #2E5A44', color: '#1A2D23' }
+                                                : { backgroundColor: '#F4F3EF', border: '1.5px solid #E2E0DA', color: '#5C5950' }
+                                            }
+                                        >
+                                            <span className="text-sm font-bold" style={{ color: active ? '#2E5A44' : '#1A2D23' }}>
+                                                {size.title}
+                                            </span>
+                                            <span className="text-[11px] mt-0.5" style={{ color: '#7C7870' }}>
+                                                {size.desc}
+                                            </span>
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                        </div>
+
+                        {/* Divider */}
+                        <div style={{ borderTop: '1px solid #EAE8E2' }} />
+
+                        {/* Default Printer Selector */}
+                        <div>
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                                <label className="flex items-center gap-2 text-sm font-bold" style={{ color: '#1A2D23' }}>
+                                    <Printer className="w-4 h-4" style={{ color: '#2E5A44' }} />
+                                    الطابعة الافتراضية
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={() => refetchPrinters()}
+                                    disabled={isRefreshingPrinters}
+                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                    style={{ backgroundColor: '#EEF4F1', color: '#2E5A44', border: '1px solid #ADCBBB' }}
+                                >
+                                    <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingPrinters ? 'animate-spin' : ''}`} />
+                                    تحديث الطابعات
+                                </button>
+                            </div>
+                            <p className="text-xs mb-3" style={{ color: '#9A978F' }}>
+                                يتم عرض الطابعات المتصلة بجهاز الكاشير الحالي عبر برنامج QZ Tray للطباعة الصامتة بحجم الورقة المحدد
+                            </p>
+
+                            {/* QZ Tray status */}
+                            <div
+                                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl mb-3 text-xs font-bold"
+                                style={qzConnected
+                                    ? { backgroundColor: '#EEF4F1', border: '1px solid #ADCBBB', color: '#2E5A44' }
+                                    : { backgroundColor: '#FFF7E6', border: '1px solid #F2D49B', color: '#8A5A00' }
+                                }
+                            >
+                                <div className="flex items-center gap-2">
+                                    {qzConnected ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
+                                    {qzConnected ? (
+                                        <span>متصل بـ QZ Tray — الطباعة الصامتة مفعّلة</span>
+                                    ) : (
+                                        <span>
+                                            غير متصل بـ QZ Tray — تأكد من تثبيت وتشغيل البرنامج على جهاز الكاشير{' '}
+                                            <a href="https://qz.io/download/" target="_blank" rel="noreferrer" className="underline">(تحميل QZ Tray)</a>
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <a
+                                        href={QZ_CERTIFICATE_DOWNLOAD_URL}
+                                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#E2E0DA] text-[#2E5A44]"
+                                    >
+                                        <Download className="w-3.5 h-3.5" />
+                                        شهادة الثقة
+                                    </a>
+                                    <button
+                                        type="button"
+                                        disabled={!qzConnected || isTestPrinting}
+                                        onClick={async () => {
+                                            setIsTestPrinting(true)
+                                            try {
+                                                const used = await printHtmlWithQz(
+                                                    buildTestReceiptHTML(receiptSize, receiptName),
+                                                    { paperSize: receiptSize, printerName: defaultPrinter }
+                                                )
+                                                setAlert({ type: 'success', message: `تم إرسال الطباعة التجريبية إلى: ${used}` })
+                                            } catch (e) {
+                                                setAlert({ type: 'error', message: `فشلت الطباعة التجريبية: ${e?.message || e}` })
+                                            } finally {
+                                                setIsTestPrinting(false)
+                                            }
+                                        }}
+                                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2E5A44] text-white disabled:opacity-50 cursor-pointer"
+                                    >
+                                        <Printer className="w-3.5 h-3.5" />
+                                        {isTestPrinting ? 'جاري الطباعة...' : 'طباعة تجريبية'}
+                                    </button>
+                                </div>
+                            </div>
+                            <p className="text-[11px] mb-3" style={{ color: '#9A978F' }}>
+                                لإلغاء رسالة «السماح» نهائياً: حمّل «شهادة الثقة» ثم من أيقونة QZ Tray اختر Advanced ← Site Manager ← + وارفع ملف الشهادة مرة واحدة على كل جهاز.
+                            </p>
+
+                            {defaultPrinter && !printers.some(p => p.name === defaultPrinter) && (
+                                <div className="px-4 py-2.5 mb-2 rounded-xl text-xs font-bold bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950]">
+                                    الطابعة المحفوظة: <span dir="auto">{defaultPrinter}</span> — غير موجودة على هذا الجهاز، سيتم استخدام الطابعة الافتراضية للجهاز تلقائياً.
+                                </div>
+                            )}
+
+                            <div className="space-y-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setDefaultPrinter('')}
+                                    className="w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer text-right"
+                                    style={!defaultPrinter
+                                        ? { backgroundColor: '#EEF4F1', border: '1.5px solid #2E5A44', color: '#2E5A44' }
+                                        : { backgroundColor: '#F4F3EF', border: '1.5px solid #E2E0DA', color: '#5C5950' }
+                                    }
+                                >
+                                    <div className="flex items-center gap-2.5">
+                                        <Printer className="w-4 h-4 flex-shrink-0" />
+                                        <span>الطابعة الافتراضية الحالية للنظام / المتصفح</span>
+                                    </div>
+                                    {!defaultPrinter && (
+                                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#2E5A44] text-white">محددة</span>
+                                    )}
+                                </button>
+
+                                {printers.length > 0 ? (
+                                    printers.map((p) => {
+                                        const isSelected = defaultPrinter === p.name
+                                        return (
+                                            <button
+                                                key={p.name}
+                                                type="button"
+                                                onClick={() => setDefaultPrinter(p.name)}
+                                                className="w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer text-right"
+                                                style={isSelected
+                                                    ? { backgroundColor: '#EEF4F1', border: '1.5px solid #2E5A44', color: '#1A2D23' }
+                                                    : { backgroundColor: '#F4F3EF', border: '1.5px solid #E2E0DA', color: '#1A2D23' }
+                                                }
+                                            >
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                    <Printer className="w-4 h-4 flex-shrink-0" style={{ color: isSelected ? '#2E5A44' : '#7C7870' }} />
+                                                    <span className="truncate font-bold" dir="auto">{p.name}</span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5 flex-shrink-0">
+                                                    {p.is_system_default && (
+                                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D5E6DC] text-[#2E5A44]">
+                                                            افتراضي النظام
+                                                        </span>
+                                                    )}
+                                                    {isSelected && (
+                                                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#2E5A44] text-white">
+                                                            محددة
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        )
+                                    })
+                                ) : (
+                                    <div className="px-4 py-3 rounded-xl text-xs text-[#7C7870] bg-[#FAF9F6] border border-[#EAE8E2]">
+                                        {qzConnected
+                                            ? 'لم يتم العثور على طابعات على هذا الجهاز — اضغط «تحديث الطابعات» بعد توصيل الطابعة.'
+                                            : 'شغّل برنامج QZ Tray على هذا الجهاز ثم اضغط «تحديث الطابعات» لعرض الطابعات.'}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* POS Settings Section Header */}
+                    <div className="flex items-center gap-3 pt-2 mb-2">
+                        <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                            style={{ backgroundColor: '#EEF4F1' }}>
+                            <ShoppingBag className="w-5 h-5" style={{ color: '#2E5A44' }} />
+                        </div>
+                        <div>
+                            <h2 className="text-base font-bold" style={{ color: '#1A2D23' }}>إعدادات شاشة المبيعات (POS)</h2>
+                            <p className="text-xs" style={{ color: '#9A978F' }}>تخصيص الخيارات الافتراضية عند البيع في شاشة المبيعات</p>
+                        </div>
+                    </div>
+
+                    {/* POS Settings Card */}
+                    <div className="rounded-2xl p-6 space-y-6" style={{ backgroundColor: '#FFFFFF', border: '1px solid #EAE8E2' }}>
+
+                        {/* Default Payment Type */}
+                        <div>
+                            <label className="block text-sm font-bold mb-1" style={{ color: '#1A2D23' }}>
+                                نوع البيع الافتراضي للفاتورة
+                            </label>
+                            <p className="text-xs mb-3" style={{ color: '#9A978F' }}>
+                                يتم تحديده تلقائياً عند فتح شاشة المبيعات أو بدء فاتورة جديدة
+                            </p>
+                            <div className="grid grid-cols-2 gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setDefaultPaymentType('كاش')}
+                                    className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold transition-all cursor-pointer"
+                                    style={defaultPaymentType === 'كاش'
+                                        ? { backgroundColor: '#2E5A44', color: '#FFFFFF', border: '1.5px solid #2E5A44' }
+                                        : { backgroundColor: '#F4F3EF', color: '#5C5950', border: '1.5px solid #E2E0DA' }
+                                    }
+                                >
+                                    <Banknote className="w-4 h-4" />
+                                    كاش
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setDefaultPaymentType('آجل')}
+                                    className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold transition-all cursor-pointer"
+                                    style={defaultPaymentType === 'آجل'
+                                        ? { backgroundColor: '#C0392B', color: '#FFFFFF', border: '1.5px solid #C0392B' }
+                                        : { backgroundColor: '#F4F3EF', color: '#5C5950', border: '1.5px solid #E2E0DA' }
+                                    }
+                                >
+                                    <CreditCard className="w-4 h-4" />
+                                    آجل
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Divider */}
+                        <div style={{ borderTop: '1px solid #EAE8E2' }} />
+
+                        {/* Default Price Tier */}
+                        <div>
+                            <label className="block text-sm font-bold mb-1" style={{ color: '#1A2D23' }}>
+                                السعر الافتراضي في الـ POS
+                            </label>
+                            <p className="text-xs mb-3" style={{ color: '#9A978F' }}>
+                                يتم تحديد هذه الفئة السعرية تلقائياً عند فتح شاشة المبيعات أو بدء فاتورة جديدة
+                            </p>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                {[
+                                    { key: 'wholesale', label: 'جملة' },
+                                    { key: 'super_wholesale', label: 'جملة الجملة' },
+                                    { key: 'retail', label: 'تجزئة' },
+                                    { key: 'app', label: 'سعر التطبيق' },
+                                ].map((tier) => (
+                                    <button
+                                        key={tier.key}
+                                        type="button"
+                                        onClick={() => setDefaultPriceTier(tier.key)}
+                                        className="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer"
+                                        style={defaultPriceTier === tier.key
+                                            ? { backgroundColor: '#2E5A44', color: '#FFFFFF', border: '1.5px solid #2E5A44' }
+                                            : { backgroundColor: '#F4F3EF', color: '#5C5950', border: '1.5px solid #E2E0DA' }
+                                        }
+                                    >
+                                        {tier.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Divider */}
+                        <div style={{ borderTop: '1px solid #EAE8E2' }} />
+
+                        {/* Show Invoice Profit in POS */}
+                        <div className="flex items-center justify-between gap-4">
+                            <div className="flex items-start gap-3">
+                                <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5"
+                                    style={{ backgroundColor: '#EEF4F1' }}>
+                                    <TrendingUp className="w-4 h-4" style={{ color: '#2E5A44' }} />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-bold" style={{ color: '#1A2D23' }}>
+                                        إظهار مكسب الفاتورة في الـ POS
+                                    </label>
+                                    <p className="text-xs mt-0.5" style={{ color: '#9A978F' }}>
+                                        عرض صافي أرباح الطلب الحالي أسفل السلة في شاشة المبيعات
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-checked={showProfit}
+                                onClick={() => setShowProfit(prev => !prev)}
+                                className="relative inline-flex h-7 w-12 flex-shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer focus:outline-none"
+                                style={{ backgroundColor: showProfit ? '#2E5A44' : '#D6D4CE' }}
+                            >
+                                <span
+                                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 ${
+                                        showProfit ? '-translate-x-6' : '-translate-x-1'
+                                    }`}
+                                />
+                            </button>
+                        </div>
+
+                        {/* Divider */}
+                        <div style={{ borderTop: '1px solid #EAE8E2' }} />
+
+                        {/* Auto Print Receipt in POS */}
+                        <div className="flex items-center justify-between gap-4">
+                            <div className="flex items-start gap-3">
+                                <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5"
+                                    style={{ backgroundColor: '#EEF4F1' }}>
+                                    <Printer className="w-4 h-4" style={{ color: '#2E5A44' }} />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-bold" style={{ color: '#1A2D23' }}>
+                                        طباعة الفاتورة تلقائياً بعد إتمام الطلب
+                                    </label>
+                                    <p className="text-xs mt-0.5" style={{ color: '#9A978F' }}>
+                                        عند التفعيل تُطبع الفاتورة مباشرة فور إتمام الطلب، وعند الإيقاف تظهر نافذة معاينة وطباعة الفاتورة
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-checked={autoPrint}
+                                onClick={() => setAutoPrint(prev => !prev)}
+                                className="relative inline-flex h-7 w-12 flex-shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer focus:outline-none"
+                                style={{ backgroundColor: autoPrint ? '#2E5A44' : '#D6D4CE' }}
+                            >
+                                <span
+                                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 ${
+                                        autoPrint ? '-translate-x-6' : '-translate-x-1'
+                                    }`}
+                                />
+                            </button>
+                        </div>
+
+                        {/* Divider */}
+                        <div style={{ borderTop: '1px solid #EAE8E2' }} />
+
+                        {/* Default Customer in POS */}
+                        <div>
+                            <label className="flex items-center gap-2 text-sm font-bold mb-1" style={{ color: '#1A2D23' }}>
+                                <User className="w-4 h-4" style={{ color: '#2E5A44' }} />
+                                العميل الافتراضي في الـ POS
+                            </label>
+                            <p className="text-xs mb-3" style={{ color: '#9A978F' }}>
+                                يتم اختياره تلقائياً عند فتح شاشة المبيعات أو بعد إتمام كل فاتورة (اختياري)
+                            </p>
+
+                            <div className="relative" ref={customerDropdownRef}>
+                                <div
+                                    className="w-full flex items-center justify-between gap-2 rounded-xl text-sm font-medium transition-all"
+                                    style={{
+                                        backgroundColor: '#F4F3EF',
+                                        border: showCustomerDropdown ? '1.5px solid #3A7259' : '1.5px solid #E2E0DA',
+                                        color: selectedDefaultCustomer ? '#1A2D23' : '#9A978F',
+                                    }}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowCustomerDropdown(v => !v)}
+                                        className="flex-1 flex items-center justify-between gap-2 px-4 py-3 text-right min-w-0 cursor-pointer focus:outline-none"
+                                    >
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <User className="w-4 h-4 flex-shrink-0" style={{ color: selectedDefaultCustomer ? '#2E5A44' : '#9A978F' }} />
+                                            <span className="truncate font-semibold">
+                                                {selectedDefaultCustomer ? selectedDefaultCustomer.name : 'بدون عميل افتراضي (اختيار يدوي)'}
+                                            </span>
+                                        </div>
+                                        <ChevronDown className={`w-4 h-4 text-[#9A978F] flex-shrink-0 transition-transform duration-200 ${showCustomerDropdown ? 'rotate-180' : ''}`} />
+                                    </button>
+                                    {selectedDefaultCustomer && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setDefaultCustomerId('')
+                                                setCustomerSearch('')
+                                            }}
+                                            className="p-1.5 ml-2 rounded-lg hover:bg-[#E2E0DA] text-[#7C7870] flex-shrink-0 cursor-pointer"
+                                            title="إزالة العميل الافتراضي"
+                                        >
+                                            <X className="w-3.5 h-3.5" />
+                                        </button>
+                                    )}
+                                </div>
+
+                                {showCustomerDropdown && (
+                                    <div className="absolute top-full right-0 left-0 mt-1.5 bg-white border border-[#EAE8E2] rounded-xl shadow-xl z-50 overflow-hidden">
+                                        <div className="p-2 border-b border-[#F0EDE8]">
+                                            <div className="relative">
+                                                <Search className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#9A978F]" />
+                                                <input
+                                                    type="text"
+                                                    value={customerSearch}
+                                                    onChange={(e) => setCustomerSearch(e.target.value)}
+                                                    placeholder="ابحث عن عميل..."
+                                                    autoFocus
+                                                    className="w-full pr-8 pl-3 py-1.5 text-sm rounded-lg border border-[#E2E0DA] focus:outline-none focus:border-[#3A7259] text-right"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="max-h-52 overflow-y-auto">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setDefaultCustomerId('')
+                                                    setCustomerSearch('')
+                                                    setShowCustomerDropdown(false)
+                                                }}
+                                                className={`w-full text-right px-3 py-2.5 text-sm hover:bg-[#FAF9F6] transition-colors flex items-center justify-between border-b border-[#F5F3EE] ${
+                                                    !defaultCustomerId ? 'bg-[#EEF4F1] font-bold text-[#2E5A44]' : 'text-[#7C7870]'
+                                                }`}
+                                            >
+                                                <span>بدون عميل افتراضي (اختيار يدوي)</span>
+                                            </button>
+
+                                            {filteredCustomers.length === 0 ? (
+                                                <div className="py-5 text-center text-xs text-[#9A978F]">لا يوجد عملاء مطابقون</div>
+                                            ) : (
+                                                filteredCustomers.map(c => (
+                                                    <button
+                                                        key={c.id}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setDefaultCustomerId(String(c.id))
+                                                            setCustomerSearch('')
+                                                            setShowCustomerDropdown(false)
+                                                        }}
+                                                        className={`w-full text-right px-3 py-2.5 text-sm hover:bg-[#FAF9F6] transition-colors flex items-center gap-2 border-b border-[#F9F7F4] last:border-0 ${
+                                                            String(defaultCustomerId) === String(c.id) ? 'bg-[#EEF4F1] font-bold text-[#2E5A44]' : 'text-[#1A2D23]'
+                                                        }`}
+                                                    >
+                                                        <div className="w-6 h-6 rounded-full bg-[#D5E6DC] flex items-center justify-center flex-shrink-0">
+                                                            <User className="w-3 h-3 text-[#2E5A44]" />
+                                                        </div>
+                                                        <span>{c.name}</span>
+                                                    </button>
+                                                ))
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
 

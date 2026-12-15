@@ -66,9 +66,27 @@ export default function ProductCard({ product, index, onAddToCart, onEdit, onDel
 
                 {/* Price row */}
                 <div className="flex items-center justify-between mt-3 flex-row-reverse">
-                    <p className="text-lg font-bold" style={{ color: '#1A2D23' }}>{(Number(product.price) || 0).toFixed(2)} ج</p>
+                    <p className="text-lg font-bold" style={{ color: '#1A2D23' }}>{(Number(product.wholesale_price ?? product.price) || 0).toFixed(2)} ج</p>
                     <p className="text-xs font-bold" style={{ color: '#2E5A44' }}>المخزون: {Number(product.stock).toLocaleString('en-US')} {product.unit}</p>
                 </div>
+
+                {/* Extra price tiers & min price */}
+                {(product.retail_price != null || product.super_wholesale_price != null || product.app_price != null || product.min_price != null) && (
+                    <div className="mt-2 flex items-center justify-end gap-1 flex-wrap text-[10px] font-semibold">
+                        {product.retail_price != null && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950]">تجزئة: {Number(product.retail_price).toFixed(2)}</span>
+                        )}
+                        {product.super_wholesale_price != null && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950]">ج.ج: {Number(product.super_wholesale_price).toFixed(2)}</span>
+                        )}
+                        {product.app_price != null && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#EEF4F1] border border-[#ADCBBB] text-[#2E5A44]">تطبيق: {Number(product.app_price).toFixed(2)}</span>
+                        )}
+                        {product.min_price != null && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#FDEEEC] border border-[#F5C2C0] text-[#C0392B]">أدنى: {Number(product.min_price).toFixed(2)}</span>
+                        )}
+                    </div>
+                )}
 
                 {/* Cost price */}
                 {product.cost_price > 0 && (

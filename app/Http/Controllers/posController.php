@@ -17,6 +17,36 @@ use Inertia\Inertia;
 
 class posController extends Controller
 {
+    private function formatPosProduct(Product $product, ?float $overridePrice = null, ?float $quantity = null): array
+    {
+        $media = $product->getFirstMedia('products');
+        $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
+        $pricing = $product->toPricingArray();
+
+        $data = [
+            'id'                      => $product->id,
+            'name'                    => $product->name,
+            'price'                   => $overridePrice !== null ? $overridePrice : $pricing['wholesale_price'],
+            'wholesale_price'         => $pricing['wholesale_price'],
+            'retail_price'            => $pricing['retail_price'],
+            'super_wholesale_price'   => $pricing['super_wholesale_price'],
+            'app_price'               => $pricing['app_price'],
+            'min_price'               => $pricing['min_price'],
+            'cost_price'              => floatval($product->cost_price),
+            'stock'                   => floatval($product->stock),
+            'unit'                    => $product->unit,
+            'number_of_items_in_unit' => intval($product->number_of_items_in_unit),
+            'category_name'           => optional($product->category)->name ?? 'بدون قسم',
+            'image_url'               => $imageUrl,
+        ];
+
+        if ($quantity !== null) {
+            $data['quantity'] = $quantity;
+        }
+
+        return $data;
+    }
+
     /**
      * Retrieve active cart items and selected customer from carts table for a staff user.
      */
@@ -39,22 +69,11 @@ class posController extends Controller
             }
 
             if ($row->product_id && $row->product) {
-                $product = $row->product;
-                $media = $product->getFirstMedia('products');
-                $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
-
-                $items[] = [
-                    'id'                      => $product->id,
-                    'name'                    => $product->name,
-                    'price'                   => floatval($row->price),
-                    'cost_price'              => floatval($product->cost_price),
-                    'stock'                   => floatval($product->stock),
-                    'unit'                    => $product->unit,
-                    'number_of_items_in_unit' => intval($product->number_of_items_in_unit),
-                    'category_name'           => optional($product->category)->name ?? 'بدون قسم',
-                    'image_url'               => $imageUrl,
-                    'quantity'                => floatval($row->quantity),
-                ];
+                $items[] = $this->formatPosProduct(
+                    $row->product,
+                    floatval($row->price),
+                    floatval($row->quantity)
+                );
             }
         }
 
@@ -102,21 +121,7 @@ class posController extends Controller
         }
 
         $products = $productQuery->paginate(30);
-        $products->getCollection()->transform(function ($product) {
-            $media = $product->getFirstMedia('products');
-            $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
-            return [
-                'id'                       => $product->id,
-                'name'                     => $product->name,
-                'price'                    => floatval($product->price),
-                'cost_price'               => floatval($product->cost_price),
-                'stock'                    => floatval($product->stock),
-                'unit'                     => $product->unit,
-                'number_of_items_in_unit'  => intval($product->number_of_items_in_unit),
-                'category_name'            => optional($product->category)->name ?? 'بدون قسم',
-                'image_url'                => $imageUrl,
-            ];
-        });
+        $products->getCollection()->transform(fn($product) => $this->formatPosProduct($product));
 
         // Support pending_page for infinite scroll partial reloads
         // We load items and their product info so frontend can resume them.
@@ -239,16 +244,11 @@ class posController extends Controller
             // 3. Format the data to pass back to the frontend
             $formattedItems = [];
             foreach ($resumedCart->items as $item) {
-                $formattedItems[] = [
-                    'id'          => $item->product->id,
-                    'name'        => $item->product->name,
-                    'price'       => floatval($item->price),
-                    'cost_price'  => floatval($item->product->cost_price),
-                    'quantity'    => floatval($item->quantity),
-                    'unit'        => $item->product->unit,
-                    'image'       => $item->product->image,
-                    'stock'       => $item->product->stock,
-                ];
+                $formattedItems[] = $this->formatPosProduct(
+                    $item->product,
+                    floatval($item->price),
+                    floatval($item->quantity)
+                );
             }
 
             $resumedData = [
@@ -320,11 +320,17 @@ class posController extends Controller
 
         DB::beginTransaction();
         try {
-            // Verify stock first
+            // Verify stock & minimum price first
             foreach ($request->items as $item) {
                 $product = Product::findOrFail($item['id']);
                 if ($product->stock < $item['quantity']) {
+                    DB::rollBack();
                     session()->flash('error', "الكمية المطلوبة من المنتج '{$product->name}' غير متوفرة بالمخزن");
+                    return redirect()->route('pos');
+                }
+                if ($product->min_price !== null && floatval($item['price']) < floatval($product->min_price)) {
+                    DB::rollBack();
+                    session()->flash('error', "لا يمكن بيع المنتج '{$product->name}' بسعر أقل من الحد الأدنى (" . number_format(floatval($product->min_price), 2) . " ج)!");
                     return redirect()->route('pos');
                 }
             }
@@ -495,21 +501,7 @@ class posController extends Controller
         }
 
         $products = $productQuery->paginate(30);
-        $products->getCollection()->transform(function ($product) {
-            $media = $product->getFirstMedia('products');
-            $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
-            return [
-                'id'                       => $product->id,
-                'name'                     => $product->name,
-                'price'                    => floatval($product->price),
-                'cost_price'               => floatval($product->cost_price),
-                'stock'                    => floatval($product->stock),
-                'unit'                     => $product->unit,
-                'number_of_items_in_unit'  => intval($product->number_of_items_in_unit),
-                'category_name'            => optional($product->category)->name ?? 'بدون قسم',
-                'image_url'                => $imageUrl,
-            ];
-        });
+        $products->getCollection()->transform(fn($product) => $this->formatPosProduct($product));
 
         $pendingCarts = PendingCart::with(['customer:id,name', 'items.product'])
             ->latest()
@@ -620,16 +612,11 @@ class posController extends Controller
 
             $formattedItems = [];
             foreach ($resumedCart->items as $item) {
-                $formattedItems[] = [
-                    'id'          => $item->product->id,
-                    'name'        => $item->product->name,
-                    'price'       => floatval($item->price),
-                    'cost_price'  => floatval($item->product->cost_price),
-                    'quantity'    => floatval($item->quantity),
-                    'unit'        => $item->product->unit,
-                    'image'       => $item->product->image,
-                    'stock'       => $item->product->stock,
-                ];
+                $formattedItems[] = $this->formatPosProduct(
+                    $item->product,
+                    floatval($item->price),
+                    floatval($item->quantity)
+                );
             }
 
             $resumedData = [
@@ -700,9 +687,17 @@ class posController extends Controller
             foreach ($request->items as $item) {
                 $product = Product::findOrFail($item['id']);
                 if ($product->stock < $item['quantity']) {
+                    DB::rollBack();
                     return response()->json([
                         'success' => false,
                         'message' => "الكمية المطلوبة من المنتج '{$product->name}' غير متوفرة بالمخزن"
+                    ], 422);
+                }
+                if ($product->min_price !== null && floatval($item['price']) < floatval($product->min_price)) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => "لا يمكن بيع المنتج '{$product->name}' بسعر أقل من الحد الأدنى المسموح (" . number_format(floatval($product->min_price), 2) . " ج)!"
                     ], 422);
                 }
             }

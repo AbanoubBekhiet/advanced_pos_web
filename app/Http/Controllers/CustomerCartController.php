@@ -30,7 +30,7 @@ class CustomerCartController extends Controller
             $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
 
             $isOffer = false;
-            $itemPrice = $product ? floatval($product->price) : 0;
+            $itemPrice = $product ? $product->getEffectiveAppPrice() : 0;
             $maxLimit = $product ? $product->max_app_order_quantity : null;
 
             $offer = $product ? $product->activeOffer : null;
@@ -109,7 +109,7 @@ class CustomerCartController extends Controller
             }
 
             if (\Illuminate\Support\Facades\Schema::hasColumn('customer_carts', 'unit_price')) {
-                $cartItem->unit_price = $hasActiveOffer ? floatval($activeOffer->offer_price) : floatval($product->price);
+                $cartItem->unit_price = $hasActiveOffer ? floatval($activeOffer->offer_price) : $product->getEffectiveAppPrice();
             }
 
             $cartItem->save();

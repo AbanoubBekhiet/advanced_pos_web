@@ -185,7 +185,7 @@ export default function AllSupplierOrders({
         const fullOrder = order.products ? order : await fetchOrderById(order)
         if (fullOrder) {
             const html = buildSupplierPrintHTML(fullOrder, appSettings)
-            silentPrint(html)
+            silentPrint(html, appSettings)
         }
     }
 

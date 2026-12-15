@@ -1461,7 +1461,7 @@ class CustomersController extends Controller
                 }
 
                 $offer = $product->activeOffer;
-                $unitPrice = $offer ? floatval($offer->offer_price) : floatval($product->price);
+                $unitPrice = $offer ? floatval($offer->offer_price) : $product->getEffectiveAppPrice();
                 $itemTotal = $unitPrice * $qty;
                 $costPrice = floatval($product->cost_price ?? 0);
                 $itemProfit = ($unitPrice - $costPrice) * $qty;
@@ -1639,7 +1639,7 @@ class CustomersController extends Controller
                 if (!$product) return null;
 
                 $offer = $product->activeOffer;
-                $price = $offer ? floatval($offer->offer_price) : floatval($product->price);
+                $price = $offer ? floatval($offer->offer_price) : $product->getEffectiveAppPrice();
                 $costPrice = floatval($product->cost_price ?? 0);
 
                 $media = $product->getFirstMedia('products');
@@ -1654,7 +1654,7 @@ class CustomersController extends Controller
                     'name' => $product->name,
                     'price' => $price,
                     'cost_price' => $costPrice,
-                    'original_price' => floatval($product->price),
+                    'original_price' => $product->getEffectiveAppPrice(),
                     'has_offer' => $offer !== null,
                     'image_url' => $imageUrl,
                     'quantity' => $cart->quantity,

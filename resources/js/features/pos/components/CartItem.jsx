@@ -1,18 +1,114 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 
-export default function CartItem({ index, item, onIncrement, onDecrement, onQuantityChange, onRemove, onPriceChange }) {
+export default function CartItem({
+    index,
+    totalItems = 1,
+    item,
+    onIncrement,
+    onDecrement,
+    onQuantityChange,
+    onRemove,
+    onPriceChange,
+    onQtyEnter,
+    onReturnToProducts,
+    qtyInputRef,
+    openPriceRef,
+    onMoveRow,
+}) {
+    const canMoveUp = index > 1
+    const canMoveDown = index < totalItems
     const [isEditing, setIsEditing] = useState(false)
     const [tempPrice, setTempPrice] = useState(item.price)
     const [tempQty, setTempQty] = useState(item.quantity)
+    const rowRef = useRef(null)
+    const priceInputRef = useRef(null)
+    const localQtyRef = useRef(null)
+    const skipPriceBlurRef = useRef(false)
+    const skipQtyBlurRef = useRef(false)
 
     useEffect(() => {
         setTempQty(item.quantity)
     }, [item.quantity])
 
+    useEffect(() => {
+        setTempPrice(item.price)
+    }, [item.price])
+
+    const openPriceEditor = useCallback(() => {
+        setTempPrice(item.price)
+        setIsEditing(true)
+        rowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        requestAnimationFrame(() => {
+            priceInputRef.current?.focus()
+            priceInputRef.current?.select?.()
+        })
+    }, [item.price])
+
+    useEffect(() => {
+        openPriceRef?.(openPriceEditor)
+        return () => openPriceRef?.(null)
+    }, [openPriceRef, openPriceEditor])
+
+    const minPrice = item.min_price !== null && item.min_price !== undefined ? parseFloat(item.min_price) : null
+    const isBelowMin = minPrice !== null && parseFloat(item.price) < minPrice
+
+    const priceOptions = [
+        { key: 'wholesale', label: 'جملة', value: item.wholesale_price ?? item.price },
+        ...(item.retail_price != null ? [{ key: 'retail', label: 'تجزئة', value: item.retail_price }] : []),
+        ...(item.super_wholesale_price != null ? [{ key: 'super_wholesale', label: 'ج.ج', value: item.super_wholesale_price }] : []),
+        ...(item.app_price != null ? [{ key: 'app', label: 'تطبيق', value: item.app_price }] : []),
+    ]
+
+    const activeTierLabel = (() => {
+        const curr = parseFloat(item.price)
+        if (item.retail_price != null && Math.abs(curr - parseFloat(item.retail_price)) < 0.001 && Math.abs(curr - parseFloat(item.wholesale_price ?? item.price)) >= 0.001) return 'تجزئة'
+        if (item.super_wholesale_price != null && Math.abs(curr - parseFloat(item.super_wholesale_price)) < 0.001 && Math.abs(curr - parseFloat(item.wholesale_price ?? item.price)) >= 0.001) return 'ج.ج'
+        if (item.app_price != null && Math.abs(curr - parseFloat(item.app_price)) < 0.001 && Math.abs(curr - parseFloat(item.wholesale_price ?? item.price)) >= 0.001) return 'تطبيق'
+        return null
+    })()
+
     const handleSave = () => {
         setIsEditing(false)
-        onPriceChange(item.id, parseFloat(tempPrice) || 0)
+        const parsed = parseFloat(tempPrice)
+        if (isNaN(parsed) || parsed < 0) {
+            setTempPrice(item.price)
+            return
+        }
+        const ok = onPriceChange(item.id, parsed)
+        if (ok === false) {
+            setTempPrice(item.price)
+        }
+    }
+
+    const handlePriceBlur = () => {
+        if (skipPriceBlurRef.current) {
+            skipPriceBlurRef.current = false
+            return
+        }
+        handleSave()
+    }
+
+    const stepPrice = (delta) => {
+        const current = parseFloat(tempPrice)
+        const base = isNaN(current) ? parseFloat(item.price) : current
+        const nextVal = Math.max(0, parseFloat((base + delta).toFixed(2)))
+        const ok = onPriceChange(item.id, nextVal)
+        if (ok !== false) {
+            setTempPrice(String(nextVal))
+        }
+    }
+
+    const handleSelectTierPrice = (val) => {
+        skipPriceBlurRef.current = true
+        const parsed = parseFloat(val)
+        const ok = onPriceChange(item.id, parsed)
+        if (ok !== false) {
+            setTempPrice(parsed)
+        } else {
+            setTempPrice(item.price)
+        }
+        setIsEditing(false)
     }
 
     const handleQtyChange = (e) => {
@@ -22,14 +118,43 @@ export default function CartItem({ index, item, onIncrement, onDecrement, onQuan
         if (!isNaN(val) && val > 0) onQuantityChange(item.id, val)
     }
 
-    const handleQtyBlur = () => {
+    const commitQty = () => {
         const val = parseFloat(tempQty)
         if (isNaN(val) || val <= 0) onRemove(item.id)
         else onQuantityChange(item.id, val)
     }
 
+    const handleQtyBlur = () => {
+        if (skipQtyBlurRef.current) {
+            skipQtyBlurRef.current = false
+            return
+        }
+        commitQty()
+    }
+
     return (
-        <tr className="hover:bg-[#FAF9F6] transition-colors group border-b border-[#F0EEE8] last:border-0" dir="rtl">
+        <tr
+            ref={rowRef}
+            tabIndex={-1}
+            onClick={(e) => {
+                if (e.target.closest('button, input')) return
+                openPriceEditor()
+            }}
+            onKeyDown={(e) => {
+                if (e.target !== rowRef.current) return
+                if (e.ctrlKey && e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    if (canMoveUp) onMoveRow?.(-1, 'price')
+                } else if (e.ctrlKey && e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    if (canMoveDown) onMoveRow?.(1, 'price')
+                }
+            }}
+            className={`hover:bg-[#FAF9F6] focus:outline-2 focus:-outline-offset-2 focus:outline-[#2E5A44] focus:bg-[#E6F1EB] focus-within:bg-[#E6F1EB] focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-[#2E5A44] transition-colors group border-b border-[#F0EEE8] last:border-0 scroll-mt-10 cursor-pointer ${
+                isEditing ? 'bg-[#E6F1EB] outline outline-2 -outline-offset-2 outline-[#2E5A44]' : ''
+            }`}
+            dir="rtl"
+        >
             <td className="p-2 text-center text-xs font-bold text-[#9A978F]">
                 {index}
             </td>
@@ -47,27 +172,117 @@ export default function CartItem({ index, item, onIncrement, onDecrement, onQuan
 
             <td className="p-2 text-center">
                 {isEditing ? (
-                    <div className="flex items-center justify-center gap-1">
-                        <input
-                            type="number"
-                            value={tempPrice}
-                            onChange={(e) => setTempPrice(e.target.value)}
-                            onBlur={handleSave}
-                            onKeyDown={(e) => e.key === 'Enter' && handleSave()}
-                            onWheel={(e) => e.target.blur()}
-                            autoFocus
-                            className="w-14 px-1 py-0.5 text-center text-xs font-bold text-[#1A2D23] bg-transparent border-b border-transparent hover:border-[#E2E0DA] focus:border-[#2E5A44] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                            min="0" step="0.01"
-                        />
-                        <span className="text-xs text-[#9A978F]">ج</span>
+                    <div className="flex flex-col items-center gap-1">
+                        <div className="flex items-center justify-center gap-1">
+                            <input
+                                ref={priceInputRef}
+                                type="number"
+                                value={tempPrice}
+                                onChange={(e) => setTempPrice(e.target.value)}
+                                onFocus={(e) => e.target.select()}
+                                onBlur={handlePriceBlur}
+                                onKeyDown={(e) => {
+                                    if (e.ctrlKey && e.key === 'ArrowUp') {
+                                        e.preventDefault()
+                                        if (canMoveUp) {
+                                            skipPriceBlurRef.current = true
+                                            handleSave()
+                                            onMoveRow?.(-1, 'price')
+                                        }
+                                    } else if (e.ctrlKey && e.key === 'ArrowDown') {
+                                        e.preventDefault()
+                                        if (canMoveDown) {
+                                            skipPriceBlurRef.current = true
+                                            handleSave()
+                                            onMoveRow?.(1, 'price')
+                                        }
+                                    } else if (e.key === 'ArrowUp') {
+                                        e.preventDefault()
+                                        stepPrice(1)
+                                    } else if (e.key === 'ArrowDown') {
+                                        e.preventDefault()
+                                        stepPrice(-1)
+                                    } else if (e.key === 'ArrowLeft') {
+                                        e.preventDefault()
+                                        skipPriceBlurRef.current = true
+                                        handleSave()
+                                        requestAnimationFrame(() => {
+                                            localQtyRef.current?.focus()
+                                            localQtyRef.current?.select?.()
+                                        })
+                                    } else if (e.key === 'ArrowRight') {
+                                        e.preventDefault()
+                                        skipPriceBlurRef.current = true
+                                        handleSave()
+                                        onReturnToProducts?.()
+                                    } else if (e.key === 'Escape') {
+                                        e.preventDefault()
+                                        skipPriceBlurRef.current = true
+                                        setTempPrice(item.price)
+                                        setIsEditing(false)
+                                        onReturnToProducts?.()
+                                    } else if (e.key === 'Enter') {
+                                        e.preventDefault()
+                                        skipPriceBlurRef.current = true
+                                        handleSave()
+                                        onQtyEnter?.()
+                                    }
+                                }}
+                                onWheel={(e) => e.target.blur()}
+                                autoFocus
+                                className="w-16 px-1 py-0.5 text-center text-xs font-bold text-[#1A2D23] bg-white rounded border border-[#2E5A44] focus:ring-2 focus:ring-[#2E5A44]/40 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                min={minPrice !== null ? minPrice : 0}
+                                step="0.01"
+                            />
+                            <span className="text-xs text-[#9A978F]">ج</span>
+                        </div>
+                        {priceOptions.length > 1 && (
+                            <div className="flex items-center justify-center gap-1 flex-wrap max-w-[160px]">
+                                {priceOptions.map(opt => (
+                                    <button
+                                        key={opt.key}
+                                        type="button"
+                                        onMouseDown={(e) => {
+                                            e.preventDefault()
+                                            handleSelectTierPrice(opt.value)
+                                        }}
+                                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer ${
+                                            Math.abs(parseFloat(item.price) - parseFloat(opt.value)) < 0.001
+                                                ? 'bg-[#2E5A44] text-white border-[#2E5A44]'
+                                                : 'bg-[#FAF9F6] text-[#5C5950] border-[#E2E0DA] hover:border-[#2E5A44]'
+                                        }`}
+                                    >
+                                        {opt.label}: {parseFloat(opt.value).toFixed(2)}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                        {minPrice !== null && (
+                            <span className="text-[10px] font-semibold text-[#C0392B]">
+                                الحد الأدنى: {minPrice.toFixed(2)} ج
+                            </span>
+                        )}
                     </div>
                 ) : (
                     <button
+                        type="button"
                         onClick={() => { setTempPrice(item.price); setIsEditing(true) }}
-                        className="text-xs text-[#5C5950] hover:text-[#2E5A44] hover:underline"
-                        title="تعديل السعر"
+                        className={`inline-flex flex-col items-center text-xs hover:underline cursor-pointer ${
+                            isBelowMin ? 'text-[#C0392B] font-bold' : 'text-[#5C5950] hover:text-[#2E5A44]'
+                        }`}
+                        title="تعديل السعر أو اختيار فئة سعر"
                     >
-                        {parseFloat(item.price).toFixed(2)} ج
+                        <span>{parseFloat(item.price).toFixed(2)} ج</span>
+                        {activeTierLabel && (
+                            <span className="text-[9px] font-bold text-[#2E5A44] bg-[#EEF4F1] px-1 rounded">
+                                {activeTierLabel}
+                            </span>
+                        )}
+                        {isBelowMin && (
+                            <span className="text-[9px] font-bold text-[#C0392B] bg-[#FDEEEC] px-1 rounded">
+                                أقل من {minPrice.toFixed(2)}
+                            </span>
+                        )}
                     </button>
                 )}
             </td>
@@ -81,13 +296,49 @@ export default function CartItem({ index, item, onIncrement, onDecrement, onQuan
                         <Minus className="w-3 h-3 text-[#5C5950]" />
                     </button>
                     <input
+                        ref={(el) => {
+                            localQtyRef.current = el
+                            qtyInputRef?.(el)
+                        }}
                         type="number"
                         value={tempQty}
                         onChange={handleQtyChange}
+                        onFocus={(e) => e.target.select()}
                         onBlur={handleQtyBlur}
-                        onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
+                        onKeyDown={(e) => {
+                            if (e.ctrlKey && e.key === 'ArrowUp') {
+                                e.preventDefault()
+                                if (canMoveUp) {
+                                    skipQtyBlurRef.current = true
+                                    commitQty()
+                                    onMoveRow?.(-1, 'qty')
+                                }
+                            } else if (e.ctrlKey && e.key === 'ArrowDown') {
+                                e.preventDefault()
+                                if (canMoveDown) {
+                                    skipQtyBlurRef.current = true
+                                    commitQty()
+                                    onMoveRow?.(1, 'qty')
+                                }
+                            } else if (e.key === 'ArrowRight') {
+                                e.preventDefault()
+                                skipQtyBlurRef.current = true
+                                commitQty()
+                                openPriceEditor()
+                            } else if (e.key === 'Enter') {
+                                e.preventDefault()
+                                skipQtyBlurRef.current = true
+                                commitQty()
+                                onQtyEnter?.()
+                            } else if (e.key === 'Escape') {
+                                e.preventDefault()
+                                skipQtyBlurRef.current = true
+                                commitQty()
+                                onReturnToProducts?.()
+                            }
+                        }}
                         onWheel={(e) => e.target.blur()}
-                        className="w-12 text-center text-xs font-bold text-[#1A2D23] bg-transparent border-b border-transparent hover:border-[#E2E0DA] focus:border-[#2E5A44] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        className="w-12 text-center text-xs font-bold text-[#1A2D23] bg-transparent rounded border border-transparent hover:border-[#E2E0DA] focus:bg-white focus:border-[#2E5A44] focus:ring-2 focus:ring-[#2E5A44]/40 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         step="any" min="0"
                     />
                     <button

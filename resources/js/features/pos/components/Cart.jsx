@@ -19,8 +19,19 @@ export default function Cart({
     isLoadingCart = false,
     editingOrder = null,
     onFullReturnPrompt,
+    defaultPaymentType = 'آجل',
+    allowShowProfit = false,
+    onQtyEnter,
+    onReturnToProducts,
+    qtyInputRefs,
+    priceOpeners,
+    onMoveCartItem,
+    actionsRef,
 }) {
     const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+    const belowMinItem = items.find(
+        item => item.min_price !== null && item.min_price !== undefined && parseFloat(item.price) < parseFloat(item.min_price)
+    )
     
     const benefits = items.reduce((sum, item) => {
         const cost = parseFloat(item.cost_price || 0)
@@ -28,22 +39,34 @@ export default function Cart({
         return sum + (price - cost) * item.quantity
     }, 0)
 
-    const [showBenefits, setShowBenefits] = useState(() => {
-        return localStorage.getItem('show_benefits_pos') === 'true'
-    })
+    const [showBenefits, setShowBenefits] = useState(allowShowProfit)
+
+    useEffect(() => {
+        setShowBenefits(allowShowProfit)
+    }, [allowShowProfit])
 
     const toggleBenefits = () => {
-        const nextVal = !showBenefits
-        setShowBenefits(nextVal)
-        localStorage.setItem('show_benefits_pos', String(nextVal))
+        if (!allowShowProfit) return
+        setShowBenefits(prev => !prev)
     }
 
     const [customerSearch, setCustomerSearch]     = useState('')
     const [showDropdown, setShowDropdown]         = useState(false)
     const [saveError, setSaveError]               = useState(false)
     const [errorMessage, setErrorMessage]         = useState('')
-    const [paymentType, setPaymentType]           = useState('آجل')
+    const [paymentType, setPaymentType]           = useState(defaultPaymentType)
     const [paidAmount, setPaidAmount]             = useState('')
+
+    useEffect(() => {
+        setPaymentType(defaultPaymentType)
+    }, [defaultPaymentType])
+
+    useEffect(() => {
+        if (items.length === 0) {
+            setPaymentType(defaultPaymentType)
+            setPaidAmount('')
+        }
+    }, [items.length, defaultPaymentType])
 
     const dropdownRef = useRef(null)
 
@@ -88,6 +111,12 @@ export default function Cart({
     }
 
     const handleCompleteOrder = () => {
+        if (belowMinItem) {
+            setErrorMessage(`لا يمكن بيع "${belowMinItem.name}" بأقل من الحد الأدنى (${parseFloat(belowMinItem.min_price).toFixed(2)} ج)`)
+            setSaveError(true)
+            setTimeout(() => setSaveError(false), 3000)
+            return
+        }
         if (!selectedCustomer) {
             setErrorMessage('يجب اختيار عميل أولاً لإتمام الطلب')
             setSaveError(true)
@@ -98,6 +127,14 @@ export default function Cart({
         const paid = paymentType === 'كاش' ? total : parseFloat(paidAmount || '0')
         onCompleteOrder?.(selectedCustomer, paymentType, paid)
     }
+
+    useEffect(() => {
+        if (!actionsRef) return
+        actionsRef.current = {
+            completeOrder: handleCompleteOrder,
+            saveCart: handleSaveCart,
+        }
+    })
 
     return (
         <div className="bg-white rounded-2xl border border-[#EAE8E2] flex flex-col h-full text-right" dir="rtl">
@@ -167,7 +204,7 @@ export default function Cart({
 
                 {/* Action icons */}
                 <div className="flex items-center gap-0.5 flex-shrink-0 mr-auto">
-                    {items.length > 0 && (
+                    {allowShowProfit && items.length > 0 && (
                         <button
                             onClick={toggleBenefits}
                             className="p-1.5 rounded-lg hover:bg-[#EEF4F1] text-[#2E5A44] transition-colors"
@@ -201,9 +238,8 @@ export default function Cart({
                 <div className="relative" ref={dropdownRef}>
 
                     {/* Trigger */}
-                    <button
-                        onClick={() => setShowDropdown(v => !v)}
-                        className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm transition-all duration-200 focus:outline-none ${
+                    <div
+                        className={`w-full flex items-center rounded-xl text-sm transition-all duration-200 ${
                             saveError
                                 ? 'border-2 border-[#C0392B] bg-[#FDEEEC] animate-[pulse_0.5s_ease-in-out_3]'
                                 : selectedCustomer
@@ -211,33 +247,45 @@ export default function Cart({
                                     : 'border border-[#E2E0DA] bg-white'
                         }`}
                     >
-                        <User className="w-4 h-4 text-[#9A978F] flex-shrink-0" />
-                        <span className={`flex-1 text-right font-semibold flex items-center justify-between ${selectedCustomer ? 'text-[#1A2D23]' : 'text-[#9A978F]'}`}>
-                            {selectedCustomer ? (
-                                <>
-                                    <span>{selectedCustomer.name}</span>
-                                    <span className={`text-xs font-bold px-2 py-0.5 rounded-lg ${
-                                        selectedCustomer.balance > 0
-                                            ? 'bg-[#FDEEEC] text-[#C0392B]'
-                                            : selectedCustomer.balance < 0
-                                                ? 'bg-[#EAF6EE] text-[#2E5A44]'
-                                                : 'bg-[#FAF9F6] text-[#7C7870]'
-                                    }`}>
-                                        رصيد: {selectedCustomer.balance > 0 ? `${selectedCustomer.balance.toFixed(2)} ج.م (عليه)` : selectedCustomer.balance < 0 ? `${Math.abs(selectedCustomer.balance).toFixed(2)} - ج.م (له)` : '0.00 ج.م'}
-                                    </span>
-                                </>
-                            ) : (
-                                <span>اختر العميل...</span>
+                        <button
+                            type="button"
+                            onClick={() => setShowDropdown(v => !v)}
+                            className="flex-1 flex items-center gap-2 px-3 py-2 text-right min-w-0 focus:outline-none cursor-pointer"
+                        >
+                            <User className="w-4 h-4 text-[#9A978F] flex-shrink-0" />
+                            <span className={`flex-1 text-right font-semibold flex items-center justify-between gap-2 min-w-0 ${selectedCustomer ? 'text-[#1A2D23]' : 'text-[#9A978F]'}`}>
+                                {selectedCustomer ? (
+                                    <>
+                                        <span className="truncate">{selectedCustomer.name}</span>
+                                        <span className={`text-xs font-bold px-2 py-0.5 rounded-lg flex-shrink-0 ${
+                                            selectedCustomer.balance > 0
+                                                ? 'bg-[#FDEEEC] text-[#C0392B]'
+                                                : selectedCustomer.balance < 0
+                                                    ? 'bg-[#EAF6EE] text-[#2E5A44]'
+                                                    : 'bg-[#FAF9F6] text-[#7C7870]'
+                                        }`}>
+                                            رصيد: {selectedCustomer.balance > 0 ? `${selectedCustomer.balance.toFixed(2)} ج.م (عليه)` : selectedCustomer.balance < 0 ? `${Math.abs(selectedCustomer.balance).toFixed(2)} - ج.م (له)` : '0.00 ج.م'}
+                                        </span>
+                                    </>
+                                ) : (
+                                    <span>اختر العميل...</span>
+                                )}
+                            </span>
+                            {!selectedCustomer && (
+                                <ChevronDown className={`w-4 h-4 text-[#9A978F] flex-shrink-0 transition-transform duration-200 ${showDropdown ? 'rotate-180' : ''}`} />
                             )}
-                        </span>
-                        {selectedCustomer ? (
-                            <button onClick={clearCustomer} className="p-0.5 rounded hover:bg-[#EAE8E2]">
+                        </button>
+                        {selectedCustomer && (
+                            <button
+                                type="button"
+                                onClick={clearCustomer}
+                                className="p-1.5 ml-2 rounded hover:bg-[#EAE8E2] flex-shrink-0 cursor-pointer"
+                                title="إلغاء اختيار العميل"
+                            >
                                 <X className="w-3.5 h-3.5 text-[#9A978F]" />
                             </button>
-                        ) : (
-                            <ChevronDown className={`w-4 h-4 text-[#9A978F] transition-transform duration-200 ${showDropdown ? 'rotate-180' : ''}`} />
                         )}
-                    </button>
+                    </div>
 
                     {/* Error hint */}
                     {saveError && (
@@ -349,12 +397,28 @@ export default function Cart({
                                 <CartItem
                                     key={item.id}
                                     index={index + 1}
+                                    totalItems={items.length}
                                     item={item}
                                     onIncrement={onIncrement}
                                     onDecrement={onDecrement}
                                     onQuantityChange={onQuantityChange}
                                     onRemove={onRemove}
                                     onPriceChange={onPriceChange}
+                                    onQtyEnter={onQtyEnter}
+                                    onReturnToProducts={onReturnToProducts}
+                                    onMoveRow={(direction, field) => onMoveCartItem?.(item.id, direction, field)}
+                                    openPriceRef={(fn) => {
+                                        if (priceOpeners?.current) {
+                                            if (fn) priceOpeners.current[item.id] = fn
+                                            else delete priceOpeners.current[item.id]
+                                        }
+                                    }}
+                                    qtyInputRef={(el) => {
+                                        if (qtyInputRefs?.current) {
+                                            if (el) qtyInputRefs.current[item.id] = el
+                                            else delete qtyInputRefs.current[item.id]
+                                        }
+                                    }}
                                 />
                             ))}
                         </tbody>
@@ -364,45 +428,56 @@ export default function Cart({
 
             {/* ── Footer ── */}
             {items.length > 0 && (
-                <div className="border-t border-[#EAE8E2] px-4 py-3 space-y-2">
+                <div className="border-t border-[#EAE8E2] px-4 py-2.5 space-y-2">
 
-                    {/* Total row */}
-                    <div className="flex items-center justify-between flex-row-reverse">
-                        <span className="text-sm font-bold text-[#1A2D23]">الإجمالي الكلي</span>
+                    {/* Total (Right) & Profit (Left) row */}
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-2">
-                            {paymentType === 'آجل' && paidAmount && (
-                                <span className="text-[10px] text-[#9A978F]">دين: <span className="font-bold text-[#C0392B]">{(total - parseFloat(paidAmount || '0')).toFixed(2)} ج</span></span>
-                            )}
+                            <span className="text-sm font-bold text-[#1A2D23]">الإجمالي الكلي:</span>
                             <span className="text-lg font-bold text-[#2E5A44]">{total.toFixed(2)} ج</span>
+                            {paymentType === 'آجل' && paidAmount && (
+                                <span className="text-[10px] text-[#9A978F]">
+                                    (دين: <span className="font-bold text-[#C0392B]">{(total - parseFloat(paidAmount || '0')).toFixed(2)} ج</span>)
+                                </span>
+                            )}
                         </div>
+
+                        {allowShowProfit && showBenefits && (
+                            <div className="flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#EEF4F1] text-[#2E5A44] border border-[#ADCBBB]">
+                                <span>أرباح الطلب:</span>
+                                <span className="font-bold">{benefits.toFixed(2)} ج.م</span>
+                            </div>
+                        )}
                     </div>
 
-                    {/* Benefits row */}
-                    {showBenefits && (
-                        <div className="flex items-center justify-between flex-row-reverse text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-[#EEF4F1] text-[#2E5A44] border border-[#ADCBBB]">
-                            <span>أرباح الطلب</span>
-                            <span className="font-bold">{benefits.toFixed(2)} ج.م</span>
+                    {/* Action buttons row: Complete Order (Right) & Save Pending Cart (Left) */}
+                    {belowMinItem && (
+                        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FDEEEC] border border-[#F5C2C0] text-[#C0392B] text-[11px] font-bold">
+                            <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                            <span>سعر "{belowMinItem.name}" أقل من الحد الأدنى ({parseFloat(belowMinItem.min_price).toFixed(2)} ج)</span>
                         </div>
                     )}
-
-                    <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center gap-2">
                         {/* Complete / Save Edit Order Button */}
                         <button
                             onClick={handleCompleteOrder}
-                            disabled={isSaving}
-                            className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm transition-all duration-150 active:scale-95 text-white disabled:opacity-60 ${
+                            disabled={isSaving || Boolean(belowMinItem)}
+                            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-bold text-sm transition-all duration-150 active:scale-95 text-white disabled:opacity-60 ${
                                 paymentType === 'آجل'
                                     ? 'bg-[#C0392B] hover:bg-[#A93226]'
                                     : 'bg-[#2E5A44] hover:bg-[#234533]'
                             }`}
                         >
-                            <CheckCircle className="w-4 h-4" />
-                            {isSaving
-                                ? 'جاري التسجيل...'
-                                : editingOrder
-                                    ? `حفظ وتعديل الطلب (${paymentType === 'آجل' ? 'آجل' : 'كاش'})`
-                                    : (paymentType === 'آجل' ? 'إتمام الطلب (آجل)' : 'إتمام الطلب (كاش)')
-                            }
+                            <CheckCircle className="w-4 h-4 flex-shrink-0" />
+                            <span className="truncate">
+                                {isSaving
+                                    ? 'جاري التسجيل...'
+                                    : editingOrder
+                                        ? `حفظ وتعديل الطلب (${paymentType === 'آجل' ? 'آجل' : 'كاش'})`
+                                        : (paymentType === 'آجل' ? 'إتمام الطلب (آجل)' : 'إتمام الطلب (كاش)')
+                                }
+                            </span>
+                            <span className="hidden sm:inline-block text-[10px] font-mono bg-white/20 px-1.5 py-0.5 rounded" dir="ltr">Ctrl+Z</span>
                         </button>
 
                         {/* Save Pending Cart Button - Hidden when editing an order */}
@@ -410,10 +485,11 @@ export default function Cart({
                             <button
                                 onClick={handleSaveCart}
                                 disabled={isSaving}
-                                className="w-full flex items-center justify-center gap-2 py-1.5 rounded-lg font-bold text-xs transition-all duration-150 active:scale-95 bg-[#FAF9F6] border border-[#D6D4CE] text-[#5C5950] hover:bg-[#EAE8E2] disabled:opacity-60"
+                                className="flex-shrink-0 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl font-bold text-xs transition-all duration-150 active:scale-95 bg-[#FAF9F6] border border-[#D6D4CE] text-[#5C5950] hover:bg-[#EAE8E2] disabled:opacity-60 whitespace-nowrap"
                             >
-                                <Pause className={`w-3 h-3 ${isSaving ? 'animate-spin' : ''}`} />
-                                حفظ كسلة معلقة
+                                <Pause className={`w-3.5 h-3.5 ${isSaving ? 'animate-spin' : ''}`} />
+                                <span>حفظ كسلة معلقة</span>
+                                <span className="hidden sm:inline-block text-[10px] font-mono bg-[#EAE8E2] text-[#5C5950] px-1.5 py-0.5 rounded" dir="ltr">Ctrl+X</span>
                             </button>
                         )}
 
@@ -423,9 +499,9 @@ export default function Cart({
                                 type="button"
                                 onClick={onFullReturnPrompt}
                                 disabled={isSaving}
-                                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-bold text-sm transition-all duration-150 active:scale-95 bg-[#FFF8F7] border border-[#F5C2C0] text-[#C0392B] hover:bg-[#FDEEEC] disabled:opacity-60 cursor-pointer shadow-sm"
+                                className="flex-shrink-0 flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl font-bold text-xs transition-all duration-150 active:scale-95 bg-[#FFF8F7] border border-[#F5C2C0] text-[#C0392B] hover:bg-[#FDEEEC] disabled:opacity-60 cursor-pointer shadow-sm whitespace-nowrap"
                             >
-                                <RotateCcw className="w-4 h-4" />
+                                <RotateCcw className="w-3.5 h-3.5" />
                                 إرجاع الطلب بالكامل ({editingOrder})
                             </button>
                         )}

@@ -14,7 +14,7 @@ export default function SupplierOrderDetailsModal({ order, onClose, onEdit, onDe
 
     const handlePrint = () => {
         const printContent = buildSupplierPrintHTML(order, appSettings)
-        silentPrint(printContent)
+        silentPrint(printContent, appSettings)
     }
 
     const totalUnits = (order.products || []).reduce((sum, item) => sum + parseFloat(item.quantity || 0), 0)
@@ -193,6 +193,7 @@ export function buildSupplierPrintHTML(order, appSettings = {}) {
     const {
         receipt_name     = '',
         receipt_logo_url = null,
+        receipt_size     = 'A4',
         phone1           = '',
         phone2           = '',
     } = appSettings || {}
@@ -226,12 +227,19 @@ export function buildSupplierPrintHTML(order, appSettings = {}) {
     }).join('')
 
     const totalUnits = products.reduce((sum, p) => sum + parseFloat(p.quantity || 0), 0)
+    const normalizedSize = ['A4', 'A5', '80mm'].includes(receipt_size) ? receipt_size : 'A4'
+    const pageCss = normalizedSize === '80mm'
+        ? '@page { size: 80mm auto; margin: 2mm; }'
+        : normalizedSize === 'A5'
+            ? '@page { size: A5; margin: 10mm; }'
+            : '@page { size: A4; margin: 12mm; }'
+    const bodyWidthCss = normalizedSize === '80mm' ? 'width: 76mm; max-width: 76mm; margin: 0 auto;' : ''
 
     return `<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>فاتورة مورد ${id}</title><base href="${window.location.origin}/" />
     <style>
-        @page { size: A5; margin: 12mm; }
+        ${pageCss}
         * { margin:0; padding:0; box-sizing:border-box }
-        body { font-family: Arial, 'Noto Sans Arabic', sans-serif; font-size:13px; color:#111; padding: 10px; }
+        body { ${bodyWidthCss} font-family: Arial, 'Noto Sans Arabic', sans-serif; font-size:${normalizedSize === '80mm' ? '11px' : '13px'}; color:#111; padding: ${normalizedSize === '80mm' ? '2mm' : '10px'}; }
         .print-header {
             display: flex;
             justify-content: space-between;

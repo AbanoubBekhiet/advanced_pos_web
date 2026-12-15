@@ -96,6 +96,48 @@ class ProductsController extends Controller
         return view('print.products', compact('products', 'groupedProducts', 'columns', 'stockStatus', 'appStatus'));
     }
 
+    private function formatProduct(Product $product, bool $isAppRequest = false): array
+    {
+        $media = $product->getFirstMedia('products');
+        $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
+        $activeOffer = $product->relationLoaded('activeOffer') ? $product->activeOffer : null;
+        $pricing = $product->toPricingArray();
+
+        $data = [
+            'id'                      => $product->id,
+            'name'                    => $product->name,
+            'price'                   => $isAppRequest ? $product->getEffectiveAppPrice() : $pricing['wholesale_price'],
+            'wholesale_price'         => $pricing['wholesale_price'],
+            'retail_price'            => $pricing['retail_price'],
+            'super_wholesale_price'   => $pricing['super_wholesale_price'],
+            'app_price'               => $pricing['app_price'],
+            'min_price'               => $pricing['min_price'],
+            'cost_price'              => floatval($product->cost_price),
+            'description'             => $product->description,
+            'is_available_on_app'     => (bool) $product->is_available_on_app,
+            'max_app_order_quantity'  => $product->max_app_order_quantity !== null ? intval($product->max_app_order_quantity) : null,
+            'stock'                   => floatval($product->stock),
+            'unit'                    => $product->unit,
+            'number_of_items_in_unit' => intval($product->number_of_items_in_unit),
+            'category_id'             => $product->category_id,
+            'category_name'           => $product->category ? $product->category->name : 'بدون قسم',
+            'image_url'               => $imageUrl,
+        ];
+
+        if ($product->relationLoaded('activeOffer')) {
+            $data['active_offer'] = $activeOffer ? [
+                'id'                  => $activeOffer->id,
+                'offer_price'         => floatval($activeOffer->offer_price),
+                'original_price'      => floatval($activeOffer->original_price),
+                'discount_percentage' => $activeOffer->original_price > 0 ? round((1 - $activeOffer->offer_price / $activeOffer->original_price) * 100) : 0,
+                'expires_at'          => $activeOffer->expires_at->toIso8601String(),
+                'offer_max_quantity'  => $activeOffer->offer_max_quantity,
+            ] : null;
+        }
+
+        return $data;
+    }
+
     public function index(Request $request){
         $search = $request->input('search');
         $categoryId = $request->input('category_id');
@@ -121,25 +163,7 @@ class ProductsController extends Controller
         
         $paginator = $query->simplePaginate(18);
         
-        $products = collect($paginator->items())->map(function($product) {
-            $media = $product->getFirstMedia('products');
-            $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
-            return [
-                'id'                      => $product->id,
-                'name'                    => $product->name,
-                'price'                   => floatval($product->price),
-                'cost_price'              => floatval($product->cost_price),
-                'description'             => $product->description,
-                'is_available_on_app'     => (bool) $product->is_available_on_app,
-                'max_app_order_quantity'  => $product->max_app_order_quantity !== null ? intval($product->max_app_order_quantity) : null,
-                'stock'                   => floatval($product->stock),
-                'unit'                    => $product->unit,
-                'number_of_items_in_unit' => intval($product->number_of_items_in_unit),
-                'category_id'             => $product->category_id,
-                'category_name'           => $product->category ? $product->category->name : 'بدون قسم',
-                'image_url'               => $imageUrl,
-            ];
-        });
+        $products = collect($paginator->items())->map(fn($product) => $this->formatProduct($product));
         
         $categories = Category::all(['id', 'name']);
         
@@ -161,7 +185,12 @@ class ProductsController extends Controller
     public function store(Request $request){
         $request->validate([
             'name'                   => 'required|string|max:255',
-            'price'                  => 'required|numeric|min:0',
+            'price'                  => 'required_without:wholesale_price|nullable|numeric|min:0',
+            'wholesale_price'        => 'required_without:price|nullable|numeric|min:0',
+            'retail_price'           => 'nullable|numeric|min:0',
+            'super_wholesale_price'  => 'nullable|numeric|min:0',
+            'app_price'              => 'nullable|numeric|min:0',
+            'min_price'              => 'nullable|numeric|min:0',
             'cost_price'             => 'nullable|numeric|min:0',
             'stock'                  => 'required|numeric|min:0',
             'unit'                   => 'required|in:شكارة,علبة,كرتونة,شريط,دستة,لفة,قطعة',
@@ -174,9 +203,15 @@ class ProductsController extends Controller
             session()->flash('error', 'سعر التكلفة يجب أن يكون أكبر من 0!');
             return redirect()->back();
         }
+        $wholesalePrice = $request->filled('wholesale_price') ? floatval($request->wholesale_price) : floatval($request->price);
         $product = Product::create([
             'name'                   => $request->name,
-            'price'                  => $request->price,
+            'price'                  => $wholesalePrice,
+            'wholesale_price'        => $wholesalePrice,
+            'retail_price'           => $request->filled('retail_price') ? floatval($request->retail_price) : null,
+            'super_wholesale_price'  => $request->filled('super_wholesale_price') ? floatval($request->super_wholesale_price) : null,
+            'app_price'              => $request->filled('app_price') ? floatval($request->app_price) : null,
+            'min_price'              => $request->filled('min_price') ? floatval($request->min_price) : null,
             'cost_price'             => $request->cost_price ?? 0,
             'stock'                  => $request->stock,
             'unit'                   => $request->unit,
@@ -196,7 +231,12 @@ class ProductsController extends Controller
     public function update(Request $request, $id){
         $request->validate([
             'name'                   => 'required|string|max:255',
-            'price'                  => 'required|numeric|min:0',
+            'price'                  => 'required_without:wholesale_price|nullable|numeric|min:0',
+            'wholesale_price'        => 'required_without:price|nullable|numeric|min:0',
+            'retail_price'           => 'nullable|numeric|min:0',
+            'super_wholesale_price'  => 'nullable|numeric|min:0',
+            'app_price'              => 'nullable|numeric|min:0',
+            'min_price'              => 'nullable|numeric|min:0',
             'cost_price'             => 'nullable|numeric|min:0',
             'stock'                  => 'required|numeric|min:0',
             'unit'                   => 'required|in:شكارة,علبة,كرتونة,شريط,دستة,لفة,قطعة',
@@ -207,9 +247,15 @@ class ProductsController extends Controller
         ]);
         
         $product = Product::findOrFail($id);
+        $wholesalePrice = $request->filled('wholesale_price') ? floatval($request->wholesale_price) : floatval($request->price);
         $product->update([
             'name'                   => $request->name,
-            'price'                  => $request->price,
+            'price'                  => $wholesalePrice,
+            'wholesale_price'        => $wholesalePrice,
+            'retail_price'           => $request->filled('retail_price') ? floatval($request->retail_price) : null,
+            'super_wholesale_price'  => $request->filled('super_wholesale_price') ? floatval($request->super_wholesale_price) : null,
+            'app_price'              => $request->filled('app_price') ? floatval($request->app_price) : null,
+            'min_price'              => $request->filled('min_price') ? floatval($request->min_price) : null,
             'cost_price'             => $request->cost_price ?? 0,
             'stock'                  => $request->stock,
             'unit'                   => $request->unit,
@@ -378,7 +424,8 @@ class ProductsController extends Controller
 
         $query = Product::with(['category', 'media', 'activeOffer']);
 
-        if ($forApp || ($request->user() && $request->user()->isCustomer())) {
+        $isAppRequest = $forApp || ($request->user() && $request->user()->isCustomer());
+        if ($isAppRequest) {
             $query->where('is_available_on_app', 1);
         } elseif ($appStatus === 'available') {
             $query->where('is_available_on_app', 1);
@@ -429,34 +476,7 @@ class ProductsController extends Controller
 
         if ($request->boolean('all') || $request->has('ids')) {
             $itemsList = $query->get();
-            $products = collect($itemsList)->map(function ($product) {
-                $media = $product->getFirstMedia('products');
-                $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
-                $activeOffer = $product->activeOffer;
-                return [
-                    'id'                      => $product->id,
-                    'name'                    => $product->name,
-                    'price'                   => floatval($product->price),
-                    'cost_price'              => floatval($product->cost_price),
-                    'description'             => $product->description,
-                    'is_available_on_app'     => (bool) $product->is_available_on_app,
-                    'max_app_order_quantity'  => $product->max_app_order_quantity !== null ? intval($product->max_app_order_quantity) : null,
-                    'stock'                   => floatval($product->stock),
-                    'unit'                    => $product->unit,
-                    'number_of_items_in_unit' => intval($product->number_of_items_in_unit),
-                    'category_id'             => $product->category_id,
-                    'category_name'           => $product->category ? $product->category->name : 'بدون قسم',
-                    'image_url'               => $imageUrl,
-                    'active_offer'            => $activeOffer ? [
-                        'id'                  => $activeOffer->id,
-                        'offer_price'         => floatval($activeOffer->offer_price),
-                        'original_price'      => floatval($activeOffer->original_price),
-                        'discount_percentage' => $activeOffer->original_price > 0 ? round((1 - $activeOffer->offer_price / $activeOffer->original_price) * 100) : 0,
-                        'expires_at'          => $activeOffer->expires_at->toIso8601String(),
-                        'offer_max_quantity'  => $activeOffer->offer_max_quantity,
-                    ] : null,
-                ];
-            });
+            $products = collect($itemsList)->map(fn($product) => $this->formatProduct($product, $isAppRequest));
 
             return response()->json([
                 'products' => [
@@ -472,34 +492,7 @@ class ProductsController extends Controller
 
         $paginator = $query->simplePaginate(18);
 
-        $products = collect($paginator->items())->map(function($product) {
-            $media = $product->getFirstMedia('products');
-            $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
-            $activeOffer = $product->activeOffer;
-            return [
-                'id'                      => $product->id,
-                'name'                    => $product->name,
-                'price'                   => floatval($product->price),
-                'cost_price'              => floatval($product->cost_price),
-                'description'             => $product->description,
-                'is_available_on_app'     => (bool) $product->is_available_on_app,
-                'max_app_order_quantity'  => $product->max_app_order_quantity !== null ? intval($product->max_app_order_quantity) : null,
-                'stock'                   => floatval($product->stock),
-                'unit'                    => $product->unit,
-                'number_of_items_in_unit' => intval($product->number_of_items_in_unit),
-                'category_id'             => $product->category_id,
-                'category_name'           => $product->category ? $product->category->name : 'بدون قسم',
-                'image_url'               => $imageUrl,
-                'active_offer'            => $activeOffer ? [
-                    'id'                  => $activeOffer->id,
-                    'offer_price'         => floatval($activeOffer->offer_price),
-                    'original_price'      => floatval($activeOffer->original_price),
-                    'discount_percentage' => $activeOffer->original_price > 0 ? round((1 - $activeOffer->offer_price / $activeOffer->original_price) * 100) : 0,
-                    'expires_at'          => $activeOffer->expires_at->toIso8601String(),
-                    'offer_max_quantity'  => $activeOffer->offer_max_quantity,
-                ] : null,
-            ];
-        });
+        $products = collect($paginator->items())->map(fn($product) => $this->formatProduct($product, $isAppRequest));
 
         $categories = Category::all(['id', 'name']);
 
@@ -527,7 +520,12 @@ class ProductsController extends Controller
     {
         $request->validate([
             'name'                   => 'required|string|max:255',
-            'price'                  => 'required|numeric|min:0',
+            'price'                  => 'required_without:wholesale_price|nullable|numeric|min:0',
+            'wholesale_price'        => 'required_without:price|nullable|numeric|min:0',
+            'retail_price'           => 'nullable|numeric|min:0',
+            'super_wholesale_price'  => 'nullable|numeric|min:0',
+            'app_price'              => 'nullable|numeric|min:0',
+            'min_price'              => 'nullable|numeric|min:0',
             'cost_price'             => 'nullable|numeric|min:0',
             'stock'                  => 'required|numeric|min:0',
             'unit'                   => 'required|string|max:50',
@@ -546,9 +544,16 @@ class ProductsController extends Controller
             ], 422);
         }
 
+        $wholesalePrice = $request->filled('wholesale_price') ? floatval($request->wholesale_price) : floatval($request->price);
+
         $product = Product::create([
             'name'                   => $request->name,
-            'price'                  => $request->price,
+            'price'                  => $wholesalePrice,
+            'wholesale_price'        => $wholesalePrice,
+            'retail_price'           => $request->filled('retail_price') ? floatval($request->retail_price) : null,
+            'super_wholesale_price'  => $request->filled('super_wholesale_price') ? floatval($request->super_wholesale_price) : null,
+            'app_price'              => $request->filled('app_price') ? floatval($request->app_price) : null,
+            'min_price'              => $request->filled('min_price') ? floatval($request->min_price) : null,
             'cost_price'             => $request->cost_price ?? 0,
             'stock'                  => $request->stock,
             'unit'                   => $request->unit,
@@ -563,10 +568,12 @@ class ProductsController extends Controller
             $product->addMediaFromRequest('image')->toMediaCollection('products');
         }
 
+        $product->load(['category', 'media', 'activeOffer']);
+
         return response()->json([
             'success' => true,
             'message' => 'تم إضافة المنتج بنجاح!',
-            'product' => $product,
+            'product' => $this->formatProduct($product),
         ]);
     }
 
@@ -574,7 +581,12 @@ class ProductsController extends Controller
     {
         $request->validate([
             'name'                   => 'sometimes|required|string|max:255',
-            'price'                  => 'sometimes|required|numeric|min:0',
+            'price'                  => 'sometimes|nullable|numeric|min:0',
+            'wholesale_price'        => 'sometimes|nullable|numeric|min:0',
+            'retail_price'           => 'nullable|numeric|min:0',
+            'super_wholesale_price'  => 'nullable|numeric|min:0',
+            'app_price'              => 'nullable|numeric|min:0',
+            'min_price'              => 'nullable|numeric|min:0',
             'cost_price'             => 'nullable|numeric|min:0',
             'stock'                  => 'nullable|numeric|min:0',
             'unit'                   => 'nullable|string|max:50',
@@ -589,8 +601,26 @@ class ProductsController extends Controller
         $product = Product::findOrFail($id);
 
         $fields = [];
-        if ($request->has('price')) {
-            $fields['price'] = floatval($request->price);
+        if ($request->filled('wholesale_price')) {
+            $wholesale = floatval($request->wholesale_price);
+            $fields['wholesale_price'] = $wholesale;
+            $fields['price'] = $wholesale;
+        } elseif ($request->filled('price')) {
+            $wholesale = floatval($request->price);
+            $fields['price'] = $wholesale;
+            $fields['wholesale_price'] = $wholesale;
+        }
+        if ($request->has('retail_price')) {
+            $fields['retail_price'] = $request->filled('retail_price') ? floatval($request->retail_price) : null;
+        }
+        if ($request->has('super_wholesale_price')) {
+            $fields['super_wholesale_price'] = $request->filled('super_wholesale_price') ? floatval($request->super_wholesale_price) : null;
+        }
+        if ($request->has('app_price')) {
+            $fields['app_price'] = $request->filled('app_price') ? floatval($request->app_price) : null;
+        }
+        if ($request->has('min_price')) {
+            $fields['min_price'] = $request->filled('min_price') ? floatval($request->min_price) : null;
         }
         if ($request->has('name')) {
             $fields['name'] = $request->name;
@@ -630,38 +660,11 @@ class ProductsController extends Controller
         }
 
         $product->load(['category', 'media', 'activeOffer']);
-        $media = $product->getFirstMedia('products');
-        $imageUrl = $media ? route('app-storage.show', ['id' => $media->id, 'filename' => $media->file_name]) : null;
-        $activeOffer = $product->activeOffer;
-
-        $formattedProduct = [
-            'id'                      => $product->id,
-            'name'                    => $product->name,
-            'price'                   => floatval($product->price),
-            'cost_price'              => floatval($product->cost_price),
-            'description'             => $product->description,
-            'is_available_on_app'     => (bool) $product->is_available_on_app,
-            'max_app_order_quantity'  => $product->max_app_order_quantity !== null ? intval($product->max_app_order_quantity) : null,
-            'stock'                   => floatval($product->stock),
-            'unit'                    => $product->unit,
-            'number_of_items_in_unit' => intval($product->number_of_items_in_unit),
-            'category_id'             => $product->category_id,
-            'category_name'           => $product->category ? $product->category->name : 'بدون قسم',
-            'image_url'               => $imageUrl,
-            'active_offer'            => $activeOffer ? [
-                'id'                  => $activeOffer->id,
-                'offer_price'         => floatval($activeOffer->offer_price),
-                'original_price'      => floatval($activeOffer->original_price),
-                'discount_percentage' => $activeOffer->original_price > 0 ? round((1 - $activeOffer->offer_price / $activeOffer->original_price) * 100) : 0,
-                'expires_at'          => $activeOffer->expires_at->toIso8601String(),
-                'offer_max_quantity'  => $activeOffer->offer_max_quantity,
-            ] : null,
-        ];
 
         return response()->json([
             'success' => true,
             'message' => 'تم تحديث المنتج بنجاح!',
-            'product' => $formattedProduct,
+            'product' => $this->formatProduct($product),
         ]);
     }
 
