@@ -611,6 +611,13 @@ class OrdersController extends Controller
                 // Validate stock, limits, and resolve authoritative unit prices for all items
                 foreach ($request->items as $item) {
                     $product = Product::where('id', $item['product_id'])->lockForUpdate()->firstOrFail();
+                    if ($product->is_hidden) {
+                        DB::rollBack();
+                        return response()->json([
+                            'success' => false,
+                            'message' => "المنتج '{$product->name}' مخفي ولا يمكن طلبه"
+                        ], 422);
+                    }
                     $qty = floatval($item['quantity']);
 
                     $activeOffer = \App\Models\Offer::where('product_id', $product->id)

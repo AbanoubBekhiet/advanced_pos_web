@@ -875,8 +875,7 @@ export default function POSIndex({
     const cartItemCount = cart.reduce((s, i) => s + i.quantity, 0)
 
     const handleDirectPrint = (receiptData, settings = {}) => {
-        const html = buildPrintHTML(receiptData, settings)
-        silentPrint(html, settings)
+        silentPrint((s) => buildPrintHTML(receiptData, s), settings)
     }
 
     // Global POS shortcuts: Ctrl+Z (complete order / print receipt) & Ctrl+X (save pending cart)

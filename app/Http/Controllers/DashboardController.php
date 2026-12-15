@@ -34,6 +34,7 @@ class DashboardController extends Controller
         $topProducts = DB::table('products_orders')
             ->join('products', 'products.id', '=', 'products_orders.product_id')
             ->join('categories', 'categories.id', '=', 'products.category_id')
+            ->where('products.is_hidden', false)
             ->select(
                 'products.id',
                 'products.name',

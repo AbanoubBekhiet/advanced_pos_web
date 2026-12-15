@@ -70,7 +70,7 @@ class StatisticsController extends Controller
 
     private function buildStats($from, $to): array
     {
-        $totalCapital = Product::selectRaw('SUM(stock * cost_price) as cap')->value('cap') ?? 0;
+        $totalCapital = Product::visible()->selectRaw('SUM(stock * cost_price) as cap')->value('cap') ?? 0;
 
         $todaySales    = $this->salesInRange(today(), today());
         $todayProfit   = $this->profitInRange(today(), today());

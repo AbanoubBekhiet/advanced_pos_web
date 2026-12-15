@@ -62,6 +62,9 @@ class HandleInertiaRequests extends Middleware
                 'receipt_logo',
                 'receipt_size',
                 'default_printer',
+                'printer_a4',
+                'printer_a5',
+                'printer_80mm',
                 'phone1',
                 'phone2',
                 'pos_default_payment_type',
@@ -78,6 +81,9 @@ class HandleInertiaRequests extends Middleware
                 ? $settings->get('receipt_size')
                 : 'A4';
             $defaultPrinter = $settings->get('default_printer') ?? '';
+            $printerA4 = $settings->get('printer_a4') ?? '';
+            $printerA5 = $settings->get('printer_a5') ?? '';
+            $printer80mm = $settings->get('printer_80mm') ?? '';
             $phone1 = $settings->get('phone1') ?? '';
             $phone2 = $settings->get('phone2') ?? '';
             $posDefaultPaymentType = in_array($settings->get('pos_default_payment_type'), ['كاش', 'آجل'], true)
@@ -98,6 +104,9 @@ class HandleInertiaRequests extends Middleware
                 'receipt_logo_url'         => $receiptLogoVal ? route('settings.logo') . '?v=' . md5($receiptLogoVal) : null,
                 'receipt_size'             => $receiptSize,
                 'default_printer'          => $defaultPrinter,
+                'printer_a4'               => $printerA4,
+                'printer_a5'               => $printerA5,
+                'printer_80mm'             => $printer80mm,
                 'phone1'                   => $phone1,
                 'phone2'                   => $phone2,
                 'pos_default_payment_type' => $posDefaultPaymentType,
@@ -112,6 +121,9 @@ class HandleInertiaRequests extends Middleware
                 'receipt_logo_url'         => null,
                 'receipt_size'             => 'A4',
                 'default_printer'          => '',
+                'printer_a4'               => '',
+                'printer_a5'               => '',
+                'printer_80mm'             => '',
                 'phone1'                   => '',
                 'phone2'                   => '',
                 'pos_default_payment_type' => 'آجل',

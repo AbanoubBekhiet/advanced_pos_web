@@ -1,8 +1,8 @@
 import { Badge } from '../../../shared/components'
-import { Edit2, Trash2, Tag } from 'lucide-react'
+import { Edit2, Trash2, Tag, EyeOff } from 'lucide-react'
 import { getLogoUrl } from '../../../shared/services/api'
 
-export default function ProductCard({ product, index, onAddToCart, onEdit, onDelete, onAddOffer }) {
+export default function ProductCard({ product, index, onAddToCart, onEdit, onDelete, onHide, onAddOffer }) {
     return (
         <div
             className="rounded-2xl overflow-hidden group transition-all duration-300 hover:shadow-lg text-right cursor-pointer"
@@ -136,6 +136,13 @@ export default function ProductCard({ product, index, onAddToCart, onEdit, onDel
                         title="تعديل"
                     >
                         <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button
+                        onClick={(e) => { e.stopPropagation(); onHide?.(product); }}
+                        className="p-1.5 rounded-lg hover:bg-amber-50 text-[#7C7870] hover:text-amber-700 transition-colors"
+                        title="إخفاء المنتج"
+                    >
+                        <EyeOff className="w-4 h-4" />
                     </button>
                     <button
                         onClick={(e) => { e.stopPropagation(); onDelete?.(product); }}

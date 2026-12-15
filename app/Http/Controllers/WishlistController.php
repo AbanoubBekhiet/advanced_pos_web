@@ -16,7 +16,7 @@ class WishlistController extends Controller
         
         $favoriteIds = Wishlist::where('user_id', $userId)
             ->whereHas('product', function ($q) {
-                $q->where('is_available_on_app', true);
+                $q->where('is_available_on_app', true)->where('is_hidden', false);
             })
             ->pluck('product_id')
             ->toArray();
@@ -39,6 +39,14 @@ class WishlistController extends Controller
         $userId = $request->user()->id;
         $productId = $request->product_id;
 
+        if (!\App\Models\Product::visible()->where('id', $productId)->exists()) {
+            Wishlist::where('user_id', $userId)->where('product_id', $productId)->delete();
+            return response()->json([
+                'success' => false,
+                'message' => 'هذا المنتج غير متاح حالياً'
+            ], 422);
+        }
+
         $wishlist = Wishlist::where('user_id', $userId)
             ->where('product_id', $productId)
             ->first();
@@ -56,7 +64,7 @@ class WishlistController extends Controller
 
         $favoriteIds = Wishlist::where('user_id', $userId)
             ->whereHas('product', function ($q) {
-                $q->where('is_available_on_app', true);
+                $q->where('is_available_on_app', true)->where('is_hidden', false);
             })
             ->pluck('product_id')
             ->toArray();

@@ -9,7 +9,7 @@ import {
     Download, Wifi, WifiOff
 } from 'lucide-react'
 import api from '../../shared/services/api'
-import { discoverQzPrinters, printHtmlWithQz, QZ_CERTIFICATE_DOWNLOAD_URL } from '../../shared/services/qzTray'
+import { discoverQzPrinters, printHtmlWithQz, resolvePrintTarget, QZ_CERTIFICATE_DOWNLOAD_URL } from '../../shared/services/qzTray'
 
 function buildTestReceiptHTML(size, storeName) {
     const width = size === '80mm' ? '76mm' : '100%'
@@ -75,6 +75,9 @@ export default function SettingsIndex({
     const [phone2, setPhone2]                 = useState(settings.phone2 || '')
     const [receiptSize, setReceiptSize]       = useState(settings.receipt_size || 'A4')
     const [defaultPrinter, setDefaultPrinter] = useState(settings.default_printer || '')
+    const [printerA4, setPrinterA4]           = useState(settings.printer_a4 || '')
+    const [printerA5, setPrinterA5]           = useState(settings.printer_a5 || '')
+    const [printer80mm, setPrinter80mm]       = useState(settings.printer_80mm || '')
     const [logoFile, setLogoFile]       = useState(null)
     const [logoPreview, setLogoPreview] = useState(settings.receipt_logo_url || null)
     const [logoRemoved, setLogoRemoved] = useState(false)
@@ -101,6 +104,9 @@ export default function SettingsIndex({
             setPhone2(settingsData.phone2 || '')
             setReceiptSize(settingsData.receipt_size || 'A4')
             setDefaultPrinter(settingsData.default_printer || '')
+            setPrinterA4(settingsData.printer_a4 || '')
+            setPrinterA5(settingsData.printer_a5 || '')
+            setPrinter80mm(settingsData.printer_80mm || '')
             setDefaultPaymentType(settingsData.pos_default_payment_type || 'آجل')
             setDefaultPriceTier(settingsData.pos_default_price_tier || 'wholesale')
             setShowProfit(Boolean(settingsData.pos_show_profit))
@@ -138,6 +144,9 @@ export default function SettingsIndex({
                 setPhone2(data.settings.phone2 || '')
                 setReceiptSize(data.settings.receipt_size || 'A4')
                 setDefaultPrinter(data.settings.default_printer || '')
+                setPrinterA4(data.settings.printer_a4 || '')
+                setPrinterA5(data.settings.printer_a5 || '')
+                setPrinter80mm(data.settings.printer_80mm || '')
                 setLogoPreview(data.settings.receipt_logo_url || null)
                 setDefaultPaymentType(data.settings.pos_default_payment_type || 'آجل')
                 setDefaultPriceTier(data.settings.pos_default_price_tier || 'wholesale')
@@ -175,9 +184,14 @@ export default function SettingsIndex({
     const handleSubmit = (e) => {
         e.preventDefault()
         const formData = new FormData()
+        const activeMappedPrinter =
+            receiptSize === '80mm' ? printer80mm : receiptSize === 'A5' ? printerA5 : printerA4
         formData.append('receipt_name', receiptName)
         formData.append('receipt_size', receiptSize)
-        formData.append('default_printer', defaultPrinter || '')
+        formData.append('printer_a4', printerA4 || '')
+        formData.append('printer_a5', printerA5 || '')
+        formData.append('printer_80mm', printer80mm || '')
+        formData.append('default_printer', activeMappedPrinter || '')
         formData.append('phone1', phone1)
         formData.append('phone2', phone2)
         formData.append('pos_default_payment_type', defaultPaymentType)
@@ -375,9 +389,9 @@ export default function SettingsIndex({
                             </p>
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 {[
-                                    { key: 'A4', title: 'A4', desc: 'ورقة كاملة (210 × 297 مم)' },
-                                    { key: 'A5', title: 'A5', desc: 'نصف ورقة (148 × 210 مم)' },
-                                    { key: '80mm', title: '80 مللي', desc: 'رول كاشير حراري (80mm)' },
+                                    { key: 'A4', title: 'A4', desc: 'ورقة كاملة (210 × 297 مم)', printer: printerA4 },
+                                    { key: 'A5', title: 'A5', desc: 'نصف ورقة (148 × 210 مم)', printer: printerA5 },
+                                    { key: '80mm', title: '80 مللي', desc: 'رول كاشير حراري (80mm)', printer: printer80mm },
                                 ].map((size) => {
                                     const active = receiptSize === size.key
                                     return (
@@ -397,6 +411,9 @@ export default function SettingsIndex({
                                             <span className="text-[11px] mt-0.5" style={{ color: '#7C7870' }}>
                                                 {size.desc}
                                             </span>
+                                            <span className="text-[10px] mt-1.5 font-semibold truncate max-w-full" style={{ color: active ? '#2E5A44' : '#8E8A80' }} dir="auto">
+                                                🖨️ {size.printer || 'تلقائي (افتراضي النظام)'}
+                                            </span>
                                         </button>
                                     )
                                 })}
@@ -406,12 +423,12 @@ export default function SettingsIndex({
                         {/* Divider */}
                         <div style={{ borderTop: '1px solid #EAE8E2' }} />
 
-                        {/* Default Printer Selector */}
+                        {/* Per-Size Printer Mapping */}
                         <div>
                             <div className="flex items-center justify-between gap-2 mb-1">
                                 <label className="flex items-center gap-2 text-sm font-bold" style={{ color: '#1A2D23' }}>
                                     <Printer className="w-4 h-4" style={{ color: '#2E5A44' }} />
-                                    الطابعة الافتراضية
+                                    ربط كل مقاس ورق بطابعته
                                 </label>
                                 <button
                                     type="button"
@@ -425,7 +442,7 @@ export default function SettingsIndex({
                                 </button>
                             </div>
                             <p className="text-xs mb-3" style={{ color: '#9A978F' }}>
-                                يتم عرض الطابعات المتصلة بجهاز الكاشير الحالي عبر برنامج QZ Tray للطباعة الصامتة بحجم الورقة المحدد
+                                حدّد الطابعة المخصصة لكل مقاس مرة واحدة — عند اختيار المقاس بالأعلى سيتم الطباعة على طابعته تلقائياً، ولو الطابعة غير متصلة حالياً سيتم التحويل تلقائياً للطابعة المتاحة.
                             </p>
 
                             {/* QZ Tray status */}
@@ -461,11 +478,23 @@ export default function SettingsIndex({
                                         onClick={async () => {
                                             setIsTestPrinting(true)
                                             try {
+                                                const target = await resolvePrintTarget({
+                                                    receipt_size: receiptSize,
+                                                    printer_80mm: printer80mm,
+                                                    printer_a5: printerA5,
+                                                    printer_a4: printerA4,
+                                                    default_printer: defaultPrinter,
+                                                })
                                                 const used = await printHtmlWithQz(
-                                                    buildTestReceiptHTML(receiptSize, receiptName),
-                                                    { paperSize: receiptSize, printerName: defaultPrinter }
+                                                    buildTestReceiptHTML(target.paperSize, receiptName),
+                                                    { paperSize: target.paperSize, printerName: target.printerName }
                                                 )
-                                                setAlert({ type: 'success', message: `تم إرسال الطباعة التجريبية إلى: ${used}` })
+                                                setAlert({
+                                                    type: 'success',
+                                                    message: target.fellBack
+                                                        ? `طابعة (${receiptSize}) غير متصلة — تم التحويل تلقائياً إلى (${target.paperSize}) والطباعة على: ${used}`
+                                                        : `تم إرسال الطباعة التجريبية (${target.paperSize}) إلى: ${used}`,
+                                                })
                                             } catch (e) {
                                                 setAlert({ type: 'error', message: `فشلت الطباعة التجريبية: ${e?.message || e}` })
                                             } finally {
@@ -480,72 +509,69 @@ export default function SettingsIndex({
                                 </div>
                             </div>
                             <p className="text-[11px] mb-3" style={{ color: '#9A978F' }}>
-                                لإلغاء رسالة «السماح» نهائياً: حمّل «شهادة الثقة» ثم من أيقونة QZ Tray اختر Advanced ← Site Manager ← + وارفع ملف الشهادة مرة واحدة على كل جهاز.
+                                لإلغاء رسالة «السماح» نهائياً: حمّل «شهادة الثقة» وضَعها باسم override.crt في مجلد QZ Tray مرة واحدة على كل جهاز كاشير.
                             </p>
 
-                            {defaultPrinter && !printers.some(p => p.name === defaultPrinter) && (
-                                <div className="px-4 py-2.5 mb-2 rounded-xl text-xs font-bold bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950]">
-                                    الطابعة المحفوظة: <span dir="auto">{defaultPrinter}</span> — غير موجودة على هذا الجهاز، سيتم استخدام الطابعة الافتراضية للجهاز تلقائياً.
-                                </div>
-                            )}
-
-                            <div className="space-y-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setDefaultPrinter('')}
-                                    className="w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer text-right"
-                                    style={!defaultPrinter
-                                        ? { backgroundColor: '#EEF4F1', border: '1.5px solid #2E5A44', color: '#2E5A44' }
-                                        : { backgroundColor: '#F4F3EF', border: '1.5px solid #E2E0DA', color: '#5C5950' }
-                                    }
-                                >
-                                    <div className="flex items-center gap-2.5">
-                                        <Printer className="w-4 h-4 flex-shrink-0" />
-                                        <span>الطابعة الافتراضية الحالية للنظام / المتصفح</span>
-                                    </div>
-                                    {!defaultPrinter && (
-                                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#2E5A44] text-white">محددة</span>
-                                    )}
-                                </button>
-
-                                {printers.length > 0 ? (
-                                    printers.map((p) => {
-                                        const isSelected = defaultPrinter === p.name
-                                        return (
-                                            <button
-                                                key={p.name}
-                                                type="button"
-                                                onClick={() => setDefaultPrinter(p.name)}
-                                                className="w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer text-right"
-                                                style={isSelected
-                                                    ? { backgroundColor: '#EEF4F1', border: '1.5px solid #2E5A44', color: '#1A2D23' }
-                                                    : { backgroundColor: '#F4F3EF', border: '1.5px solid #E2E0DA', color: '#1A2D23' }
-                                                }
+                            <div className="space-y-3">
+                                {[
+                                    { key: '80mm', label: 'طابعة الـ 80 مللي (رول كاشير حراري)', value: printer80mm, setValue: setPrinter80mm },
+                                    { key: 'A5', label: 'طابعة الـ A5 (نصف ورقة)', value: printerA5, setValue: setPrinterA5 },
+                                    { key: 'A4', label: 'طابعة الـ A4 (ورقة كاملة)', value: printerA4, setValue: setPrinterA4 },
+                                ].map((row) => {
+                                    const isActiveSize = receiptSize === row.key
+                                    const isSavedMissing = Boolean(row.value) && qzConnected && !printers.some((p) => p.name === row.value)
+                                    return (
+                                        <div
+                                            key={row.key}
+                                            className="p-3.5 rounded-xl transition-all"
+                                            style={isActiveSize
+                                                ? { backgroundColor: '#EEF4F1', border: '1.5px solid #2E5A44' }
+                                                : { backgroundColor: '#F8F7F4', border: '1.5px solid #E2E0DA' }
+                                            }
+                                        >
+                                            <div className="flex items-center justify-between gap-2 mb-2">
+                                                <div className="flex items-center gap-2">
+                                                    <Printer className="w-4 h-4 flex-shrink-0" style={{ color: isActiveSize ? '#2E5A44' : '#7C7870' }} />
+                                                    <span className="text-xs sm:text-sm font-bold" style={{ color: '#1A2D23' }}>
+                                                        {row.label}
+                                                    </span>
+                                                </div>
+                                                {isActiveSize && (
+                                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2E5A44] text-white">
+                                                        المقاس المفعّل حالياً
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <select
+                                                value={row.value}
+                                                onChange={(e) => row.setValue(e.target.value)}
+                                                className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold bg-white outline-none cursor-pointer"
+                                                style={{ border: '1px solid #DCDAD3', color: '#1A2D23' }}
                                             >
-                                                <div className="flex items-center gap-2.5 min-w-0">
-                                                    <Printer className="w-4 h-4 flex-shrink-0" style={{ color: isSelected ? '#2E5A44' : '#7C7870' }} />
-                                                    <span className="truncate font-bold" dir="auto">{p.name}</span>
-                                                </div>
-                                                <div className="flex items-center gap-1.5 flex-shrink-0">
-                                                    {p.is_system_default && (
-                                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D5E6DC] text-[#2E5A44]">
-                                                            افتراضي النظام
-                                                        </span>
-                                                    )}
-                                                    {isSelected && (
-                                                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#2E5A44] text-white">
-                                                            محددة
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </button>
-                                        )
-                                    })
-                                ) : (
+                                                <option value="">تلقائي (الطابعة الافتراضية للنظام / الطابعة المتاحة)</option>
+                                                {row.value && !printers.some((p) => p.name === row.value) && (
+                                                    <option value={row.value}>
+                                                        {row.value} (غير متصلة حالياً — سيتحول تلقائياً للمتاح)
+                                                    </option>
+                                                )}
+                                                {printers.map((p) => (
+                                                    <option key={p.name} value={p.name}>
+                                                        {p.name}{p.is_system_default ? ' (افتراضي النظام)' : ''}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            {isSavedMissing && (
+                                                <p className="text-[11px] font-semibold mt-1.5" style={{ color: '#8A5A00' }}>
+                                                    الطابعة «{row.value}» غير متصلة حالياً بهذا الجهاز — سيتم التحويل تلقائياً للطابعة المتاحة عند الطباعة.
+                                                </p>
+                                            )}
+                                        </div>
+                                    )
+                                })}
+
+                                {!qzConnected && (
                                     <div className="px-4 py-3 rounded-xl text-xs text-[#7C7870] bg-[#FAF9F6] border border-[#EAE8E2]">
-                                        {qzConnected
-                                            ? 'لم يتم العثور على طابعات على هذا الجهاز — اضغط «تحديث الطابعات» بعد توصيل الطابعة.'
-                                            : 'شغّل برنامج QZ Tray على هذا الجهاز ثم اضغط «تحديث الطابعات» لعرض الطابعات.'}
+                                        شغّل برنامج QZ Tray على هذا الجهاز ثم اضغط «تحديث الطابعات» لعرض الطابعات المتصلة واختيارها لكل مقاس.
                                     </div>
                                 )}
                             </div>

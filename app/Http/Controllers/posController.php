@@ -68,7 +68,7 @@ class posController extends Controller
                 $customerId = $row->customer_id;
             }
 
-            if ($row->product_id && $row->product) {
+            if ($row->product_id && $row->product && !$row->product->is_hidden) {
                 $items[] = $this->formatPosProduct(
                     $row->product,
                     floatval($row->price),
@@ -110,7 +110,7 @@ class posController extends Controller
             ]);
         $categories = Category::all();
 
-        $productQuery = Product::with(['category', 'media']);
+        $productQuery = Product::visible()->with(['category', 'media']);
 
         if ($request->filled('query')) {
             $productQuery->where('name', 'like', '%' . $request->input('query') . '%');
@@ -125,7 +125,9 @@ class posController extends Controller
 
         // Support pending_page for infinite scroll partial reloads
         // We load items and their product info so frontend can resume them.
-        $pendingCarts = PendingCart::with(['customer:id,name', 'items.product'])
+        $pendingCarts = PendingCart::with(['customer:id,name', 'items' => function ($q) {
+                $q->whereHas('product', fn($pq) => $pq->where('is_hidden', false))->with('product');
+            }])
             ->latest()
             ->get();
 
@@ -323,6 +325,11 @@ class posController extends Controller
             // Verify stock & minimum price first
             foreach ($request->items as $item) {
                 $product = Product::findOrFail($item['id']);
+                if ($product->is_hidden && !$request->filled('original_order_id')) {
+                    DB::rollBack();
+                    session()->flash('error', "المنتج '{$product->name}' مخفي ولا يمكن بيعه");
+                    return redirect()->route('pos');
+                }
                 if ($product->stock < $item['quantity']) {
                     DB::rollBack();
                     session()->flash('error', "الكمية المطلوبة من المنتج '{$product->name}' غير متوفرة بالمخزن");
@@ -490,7 +497,7 @@ class posController extends Controller
             ]);
         $categories = Category::all();
 
-        $productQuery = Product::with(['category', 'media']);
+        $productQuery = Product::visible()->with(['category', 'media']);
 
         if ($request->filled('query')) {
             $productQuery->where('name', 'like', '%' . $request->input('query') . '%');
@@ -503,7 +510,9 @@ class posController extends Controller
         $products = $productQuery->paginate(30);
         $products->getCollection()->transform(fn($product) => $this->formatPosProduct($product));
 
-        $pendingCarts = PendingCart::with(['customer:id,name', 'items.product'])
+        $pendingCarts = PendingCart::with(['customer:id,name', 'items' => function ($q) {
+                $q->whereHas('product', fn($pq) => $pq->where('is_hidden', false))->with('product');
+            }])
             ->latest()
             ->get();
 
@@ -686,6 +695,13 @@ class posController extends Controller
         try {
             foreach ($request->items as $item) {
                 $product = Product::findOrFail($item['id']);
+                if ($product->is_hidden && !$request->filled('original_order_id')) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => "المنتج '{$product->name}' مخفي ولا يمكن بيعه"
+                    ], 422);
+                }
                 if ($product->stock < $item['quantity']) {
                     DB::rollBack();
                     return response()->json([

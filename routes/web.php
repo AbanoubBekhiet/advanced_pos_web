@@ -29,6 +29,7 @@ Route::prefix('auth')->group(function () {
 Route::get('/', fn () => Inertia::render('dashboard/Index'))->name('dashboard');
 Route::get('/pos', [posController::class, 'pos'])->name('pos');
 Route::get('/products', fn () => Inertia::render('products/Index'))->name('products');
+Route::get('/hidden-products', fn () => Inertia::render('products/HiddenProducts'))->name('products.hidden');
 Route::get('/orders', fn () => Inertia::render('orders/Index'))->name('orders');
 
 Route::get('/customers', fn () => Inertia::render('customers/Index'))->name('customers');

@@ -86,6 +86,72 @@ async function resolvePrinter(printerName) {
     return qz.printers.getDefault()
 }
 
+// Resolve both the effective paper size AND target printer based on per-size settings
+// (`printer_80mm`, `printer_a5`, `printer_a4`) and currently connected QZ Tray printers.
+// If the chosen size's printer is unavailable (e.g. A5 printer unplugged) while another
+// mapped printer IS connected (e.g. 80mm thermal printer), automatically falls back to it.
+export async function resolvePrintTarget(settings = {}) {
+    if (!isBrowser) throw new Error('QZ Tray متاح فقط في المتصفح')
+    await connectQz()
+
+    const [found, sysDefaultRaw] = await Promise.all([
+        qz.printers.find(),
+        qz.printers.getDefault().catch(() => ''),
+    ])
+    const available = (Array.isArray(found) ? found : [found]).filter(Boolean)
+    const sysDefault = sysDefaultRaw || available[0] || ''
+
+    const desiredSize = ['A4', 'A5', '80mm'].includes(settings?.receipt_size)
+        ? settings.receipt_size
+        : 'A4'
+
+    const sizePrinters = {
+        '80mm': (settings?.printer_80mm || '').trim(),
+        A5: (settings?.printer_a5 || '').trim(),
+        A4: (settings?.printer_a4 || '').trim(),
+    }
+    const fallbackOrder = ['80mm', 'A5', 'A4'].filter((s) => s !== desiredSize)
+    const desiredPrinter = sizePrinters[desiredSize]
+
+    if (desiredPrinter && available.includes(desiredPrinter)) {
+        return { paperSize: desiredSize, printerName: desiredPrinter, fellBack: false }
+    }
+
+    if (desiredPrinter && !available.includes(desiredPrinter)) {
+        for (const altSize of fallbackOrder) {
+            const altPrinter = sizePrinters[altSize]
+            if (altPrinter && available.includes(altPrinter)) {
+                return { paperSize: altSize, printerName: altPrinter, fellBack: true }
+            }
+        }
+        return { paperSize: desiredSize, printerName: sysDefault, fellBack: false }
+    }
+
+    const otherMappedConnected = new Set(
+        fallbackOrder.map((s) => sizePrinters[s]).filter((p) => p && available.includes(p))
+    )
+
+    const legacyDefault = (settings?.default_printer || '').trim()
+    if (legacyDefault && available.includes(legacyDefault) && !otherMappedConnected.has(legacyDefault)) {
+        return { paperSize: desiredSize, printerName: legacyDefault, fellBack: false }
+    }
+    if (sysDefault && !otherMappedConnected.has(sysDefault)) {
+        return { paperSize: desiredSize, printerName: sysDefault, fellBack: false }
+    }
+    const unmapped = available.find((p) => !otherMappedConnected.has(p))
+    if (unmapped) {
+        return { paperSize: desiredSize, printerName: unmapped, fellBack: false }
+    }
+    for (const altSize of fallbackOrder) {
+        const altPrinter = sizePrinters[altSize]
+        if (altPrinter && available.includes(altPrinter)) {
+            return { paperSize: altSize, printerName: altPrinter, fellBack: true }
+        }
+    }
+
+    return { paperSize: desiredSize, printerName: sysDefault, fellBack: false }
+}
+
 function blobToDataUrl(blob) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader()
@@ -147,6 +213,10 @@ async function renderHtmlToCanvas(html, contentWidthMm) {
     const parsed = new DOMParser().parseFromString(html, 'text/html')
     let css = [...parsed.querySelectorAll('style')].map((st) => st.textContent).join('\n')
     parsed.querySelectorAll('style, script, link').forEach((n) => n.remove())
+    parsed.querySelectorAll('img').forEach((im) => {
+        const src = im.getAttribute('src') || ''
+        if (!src.startsWith('data:')) im.remove()
+    })
 
     // Drop print-only page rules and map html/body selectors onto our root wrapper
     css = css
@@ -244,7 +314,7 @@ export async function printHtmlWithQz(html, { paperSize = 'A4', printerName = ''
 
     const config = qz.configs.create(printer, {
         units: 'mm',
-        size: { width: paper.width, height: pageHeightMm },
+        size: { width: paper.width, height: pageHeightMm, custom: paper.height == null },
         margins: { top: paper.margin, right: paper.margin, bottom: paper.margin, left: paper.margin },
         orientation: 'portrait',
         rotation: 0,

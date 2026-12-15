@@ -24,7 +24,7 @@ class ProductsExport implements FromView, ShouldAutoSize
 
     public function view(): View
     {
-        $query = Product::with('category')->orderBy('id', 'asc');
+        $query = Product::visible()->with('category')->orderBy('id', 'asc');
         
         if (!empty($this->categoryIds) && $this->categoryIds[0] !== 'all') {
             $validCategoryIds = array_filter($this->categoryIds, fn($id) => $id !== 'all' && is_numeric($id));

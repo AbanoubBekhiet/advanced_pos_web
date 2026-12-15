@@ -20,6 +20,7 @@ import {
     Tag,
     Bell,
     MapPin,
+    EyeOff,
 } from 'lucide-react'
 import api, { clearAuthToken, getUserRole, isAdmin } from '../services/api'
 
@@ -39,6 +40,7 @@ const navItems = [
     { name: 'العروض',      icon: Tag,             href: '/offers' },
     { name: 'الإشعارات',   icon: Bell,            href: '/notifications' },
     { name: 'المناطق',     icon: MapPin,          href: '/regions' },
+    { name: 'المنتجات المخفية', icon: EyeOff,      href: '/hidden-products' },
     { name: 'الإعدادات',   icon: Settings,        href: '/settings', adminOnly: true },
 ]
 

@@ -18,6 +18,7 @@ class CustomerCartController extends Controller
 
         $cartItems = CustomerCart::with(['product.media', 'product.category', 'product.activeOffer'])
             ->where('user_id', $userId)
+            ->whereHas('product', fn($q) => $q->where('is_hidden', false))
             ->get();
 
         $hasOfferCol = \Illuminate\Support\Facades\Schema::hasColumn('customer_carts', 'is_offer');
@@ -81,7 +82,7 @@ class CustomerCartController extends Controller
         $errorResponse = null;
 
         DB::transaction(function() use ($userId, $productId, $qtyToAdd, $isOffer, &$errorResponse) {
-            $product = Product::where('id', $productId)->lockForUpdate()->firstOrFail();
+            $product = Product::visible()->where('id', $productId)->lockForUpdate()->firstOrFail();
 
             $cartItem = CustomerCart::firstOrNew([
                 'user_id' => $userId,
@@ -137,7 +138,7 @@ class CustomerCartController extends Controller
         $errorResponse = null;
 
         DB::transaction(function() use ($userId, $productId, $delta, &$errorResponse) {
-            $product = Product::where('id', $productId)->lockForUpdate()->firstOrFail();
+            $product = Product::visible()->where('id', $productId)->lockForUpdate()->firstOrFail();
 
             $cartItem = CustomerCart::where('user_id', $userId)
                 ->where('product_id', $productId)

@@ -41,7 +41,7 @@ class SuppliersController extends Controller
             'total_purchased'       => number_format($s->received_orders_sum_total_price ?? 0, 2),
         ]);
 
-        $products = Product::select('id', 'name', 'stock', 'price', 'cost_price', 'unit')
+        $products = Product::visible()->select('id', 'name', 'stock', 'price', 'cost_price', 'unit')
             ->orderBy('name')
             ->get()
             ->map(fn($p) => [
@@ -231,7 +231,7 @@ class SuppliersController extends Controller
             'balance'      => floatval($s->balance ?? 0),
         ]);
 
-        $products = Product::select('id', 'name', 'stock', 'price', 'cost_price', 'unit')
+        $products = Product::visible()->select('id', 'name', 'stock', 'price', 'cost_price', 'unit')
             ->orderBy('name')
             ->get()
             ->map(fn($p) => [
@@ -317,6 +317,9 @@ class SuppliersController extends Controller
                 ]);
 
                 $product = Product::find($item['product_id']);
+                if (!$product || $product->is_hidden) {
+                    throw new \RuntimeException('لا يمكن توريد منتج مخفي');
+                }
                 $product->increment('stock', $item['quantity']);
                 
                 $updateData = ['cost_price' => $item['price']];
@@ -691,6 +694,9 @@ class SuppliersController extends Controller
                 ]);
 
                 $product = Product::find($item['product_id']);
+                if (!$product || $product->is_hidden) {
+                    throw new \RuntimeException('لا يمكن توريد منتج مخفي');
+                }
                 $product->increment('stock', $item['quantity']);
 
                 $updateData = ['cost_price' => $item['price']];

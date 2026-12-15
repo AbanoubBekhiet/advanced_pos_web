@@ -96,11 +96,14 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/pos/complete-order', [posController::class, 'apiCompleteOrder']);
 
         // Products Management
+        Route::get('/products/hidden', [ProductsController::class, 'apiHidden']);
         Route::post('/products', [ProductsController::class, 'apiStore']);
         Route::post('/products/export', [ProductsController::class, 'exportExcel']);
         Route::post('/products/print', [ProductsController::class, 'printView']);
         Route::post('/products/import', [ProductsController::class, 'apiImport']);
         Route::get('/products/{product}/supply-history', [ProductsController::class, 'apiSupplyHistory']);
+        Route::post('/products/{product}/hide', [ProductsController::class, 'apiHide']);
+        Route::post('/products/{product}/restore', [ProductsController::class, 'apiRestore']);
         Route::match(['put', 'post'], '/products/{product}', [ProductsController::class, 'apiUpdate']);
         Route::delete('/products/{product}', [ProductsController::class, 'apiDestroy']);
         Route::get('/products/filter', [ProductsController::class, 'apiFilter']);

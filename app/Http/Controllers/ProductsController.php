@@ -5,6 +5,13 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Product;
 use App\Models\Category;
+use App\Models\Cart;
+use App\Models\CustomerCart;
+use App\Models\Offer;
+use App\Models\PendingCart;
+use App\Models\PendingCartItem;
+use App\Models\Wishlist;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use App\Imports\SimpleArrayImport;
 use Maatwebsite\Excel\Facades\Excel;
@@ -65,7 +72,7 @@ class ProductsController extends Controller
         $appStatus = $request->input('app_status', 'all');
         $columns = $this->parseExportColumns($request->input('columns'));
 
-        $query = Product::with('category')->orderBy('id', 'asc');
+        $query = Product::visible()->with('category')->orderBy('id', 'asc');
         
         if (!empty($categoryIds) && $categoryIds[0] !== 'all') {
             $validIds = array_filter($categoryIds, fn($id) => $id !== 'all' && is_numeric($id));
@@ -115,6 +122,7 @@ class ProductsController extends Controller
             'cost_price'              => floatval($product->cost_price),
             'description'             => $product->description,
             'is_available_on_app'     => (bool) $product->is_available_on_app,
+            'is_hidden'               => (bool) $product->is_hidden,
             'max_app_order_quantity'  => $product->max_app_order_quantity !== null ? intval($product->max_app_order_quantity) : null,
             'stock'                   => floatval($product->stock),
             'unit'                    => $product->unit,
@@ -142,7 +150,7 @@ class ProductsController extends Controller
         $search = $request->input('search');
         $categoryId = $request->input('category_id');
         
-        $query = Product::with(['category', 'media']);
+        $query = Product::visible()->with(['category', 'media']);
         
         if ($search) {
             $query->where(function($q) use ($search) {
@@ -173,7 +181,7 @@ class ProductsController extends Controller
                 'next_page'    => $paginator->hasMorePages() ? $paginator->currentPage() + 1 : null,
                 'current_page' => $paginator->currentPage(),
             ],
-            'total_count' => Product::count(),
+            'total_count' => Product::visible()->count(),
             'categories'  => $categories,
             'filters'     => [
                 'search'      => $search,
@@ -413,19 +421,15 @@ class ProductsController extends Controller
         return redirect()->route('products');
     }
 
-    public function apiIndex(Request $request)
+    private function applyProductFilters($query, Request $request, bool $forAppOrCustomer = false): void
     {
         $search = $request->input('search');
         $categoryId = $request->input('category_id');
-        $forApp = $request->boolean('for_app');
         $stockStatus = $request->input('stock_status');
         $appStatus = $request->input('app_status');
         $sortBy = $request->input('sort_by', 'latest');
 
-        $query = Product::with(['category', 'media', 'activeOffer']);
-
-        $isAppRequest = $forApp || ($request->user() && $request->user()->isCustomer());
-        if ($isAppRequest) {
+        if ($forAppOrCustomer) {
             $query->where('is_available_on_app', 1);
         } elseif ($appStatus === 'available') {
             $query->where('is_available_on_app', 1);
@@ -444,7 +448,7 @@ class ProductsController extends Controller
         }
 
         if ($search) {
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', '%' . $search . '%')
                   ->orWhere('description', 'like', '%' . $search . '%');
             });
@@ -454,7 +458,7 @@ class ProductsController extends Controller
             if (is_numeric($categoryId)) {
                 $query->where('category_id', $categoryId);
             } else {
-                $query->whereHas('category', function($q) use ($categoryId) {
+                $query->whereHas('category', function ($q) use ($categoryId) {
                     $q->where('name', $categoryId);
                 });
             }
@@ -473,6 +477,21 @@ class ProductsController extends Controller
         } else {
             $query->latest();
         }
+    }
+
+    public function apiIndex(Request $request)
+    {
+        $search = $request->input('search');
+        $categoryId = $request->input('category_id');
+        $forApp = $request->boolean('for_app');
+
+        $query = Product::visible()->with(['category', 'media', 'activeOffer']);
+        $isAppRequest = $forApp || ($request->user() && $request->user()->isCustomer());
+
+        $this->applyProductFilters($query, $request, $isAppRequest);
+
+        $visibleCount = Product::visible()->count();
+        $hiddenCount = Product::hidden()->count();
 
         if ($request->boolean('all') || $request->has('ids')) {
             $itemsList = $query->get();
@@ -484,17 +503,15 @@ class ProductsController extends Controller
                     'next_page'    => null,
                     'current_page' => 1,
                 ],
-                'total_count' => Product::count(),
-                'categories'  => Category::all(['id', 'name']),
-                'filters'     => ['search' => $search, 'category_id' => $categoryId]
+                'total_count'  => $visibleCount,
+                'hidden_count' => $hiddenCount,
+                'categories'   => Category::all(['id', 'name']),
+                'filters'      => ['search' => $search, 'category_id' => $categoryId]
             ]);
         }
 
         $paginator = $query->simplePaginate(18);
-
         $products = collect($paginator->items())->map(fn($product) => $this->formatProduct($product, $isAppRequest));
-
-        $categories = Category::all(['id', 'name']);
 
         return response()->json([
             'products' => [
@@ -502,12 +519,88 @@ class ProductsController extends Controller
                 'next_page'    => $paginator->hasMorePages() ? $paginator->currentPage() + 1 : null,
                 'current_page' => $paginator->currentPage(),
             ],
-            'total_count' => Product::count(),
-            'categories'  => $categories,
-            'filters'     => [
+            'total_count'  => $visibleCount,
+            'hidden_count' => $hiddenCount,
+            'categories'   => Category::all(['id', 'name']),
+            'filters'      => [
                 'search'      => $search,
                 'category_id' => $categoryId
             ]
+        ]);
+    }
+
+    public function apiHidden(Request $request)
+    {
+        $search = $request->input('search');
+        $categoryId = $request->input('category_id');
+
+        $query = Product::hidden()->with(['category', 'media']);
+        $this->applyProductFilters($query, $request, false);
+
+        $paginator = $query->simplePaginate(18);
+        $products = collect($paginator->items())->map(fn($product) => $this->formatProduct($product, false));
+
+        return response()->json([
+            'products' => [
+                'data'         => $products,
+                'next_page'    => $paginator->hasMorePages() ? $paginator->currentPage() + 1 : null,
+                'current_page' => $paginator->currentPage(),
+            ],
+            'total_count' => Product::hidden()->count(),
+            'categories'  => Category::all(['id', 'name']),
+            'filters'     => [
+                'search'      => $search,
+                'category_id' => $categoryId,
+            ]
+        ]);
+    }
+
+    public function apiHide($id)
+    {
+        $product = Product::findOrFail($id);
+
+        DB::transaction(function () use ($product) {
+            $product->is_hidden = true;
+            $product->is_available_on_app = false;
+            $product->save();
+
+            Offer::where('product_id', $product->id)->where('is_active', true)->update(['is_active' => false]);
+            Cart::where('product_id', $product->id)->delete();
+            CustomerCart::where('product_id', $product->id)->delete();
+            Wishlist::where('product_id', $product->id)->delete();
+
+            $affectedCartIds = PendingCartItem::where('product_id', $product->id)->pluck('pending_cart_id')->unique();
+            if ($affectedCartIds->isNotEmpty()) {
+                PendingCartItem::where('product_id', $product->id)->delete();
+                foreach ($affectedCartIds as $pendingCartId) {
+                    $remaining = PendingCartItem::where('pending_cart_id', $pendingCartId)->get();
+                    if ($remaining->isEmpty()) {
+                        PendingCart::where('id', $pendingCartId)->delete();
+                    } else {
+                        PendingCart::where('id', $pendingCartId)->update([
+                            'total'       => $remaining->sum(fn($i) => floatval($i->price) * floatval($i->quantity)),
+                            'items_count' => $remaining->count(),
+                        ]);
+                    }
+                }
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم إخفاء المنتج ونقله إلى صفحة المنتجات المخفية بنجاح!',
+        ]);
+    }
+
+    public function apiRestore($id)
+    {
+        $product = Product::findOrFail($id);
+        $product->is_hidden = false;
+        $product->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'تم استعادة المنتج وإظهاره بنجاح!',
         ]);
     }
 
@@ -676,8 +769,9 @@ class ProductsController extends Controller
             ->where('product_id', $id)->exists();
         if ($inOrders) {
             return response()->json([
-                'success' => false,
-                'message' => 'لا يمكن حذف هذا المنتج لأنه مرتبط بطلبات مبيعات مسجلة!'
+                'success'  => false,
+                'can_hide' => true,
+                'message'  => 'لا يمكن حذف هذا المنتج لأنه مرتبط بطلبات مبيعات مسجلة!'
             ], 422);
         }
 
@@ -685,8 +779,9 @@ class ProductsController extends Controller
             ->where('product_id', $id)->exists();
         if ($inReceivedOrders) {
             return response()->json([
-                'success' => false,
-                'message' => 'لا يمكن حذف هذا المنتج لأنه مرتبط بطلبات استلام من موردين!'
+                'success'  => false,
+                'can_hide' => true,
+                'message'  => 'لا يمكن حذف هذا المنتج لأنه مرتبط بطلبات استلام من موردين!'
             ], 422);
         }
 

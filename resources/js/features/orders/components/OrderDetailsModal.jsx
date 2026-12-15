@@ -1,5 +1,6 @@
 import { X, Printer, Package, RotateCcw, Tag, Pencil } from 'lucide-react'
 import { usePage } from '@inertiajs/react'
+import { printHtmlWithQz, resolvePrintTarget } from '../../../shared/services/qzTray'
 
 // Helper: safely parse a number from a possibly formatted string like "3,025.00 ج.م"
 function safeParseNumber(val) {
@@ -36,18 +37,26 @@ function browserIframePrint(html) {
     }, 500)
 }
 
-// Silent print via QZ Tray (exact paper size + selected printer), with browser fallback
-export async function silentPrint(html, settings = {}) {
+// Silent print via QZ Tray (per-size mapped printer + automatic fallback), with browser fallback
+export async function silentPrint(htmlOrBuilder, settings = {}) {
     if (typeof window === 'undefined') return false
+    const getHtml = (effectiveSettings) =>
+        typeof htmlOrBuilder === 'function' ? htmlOrBuilder(effectiveSettings) : htmlOrBuilder
     try {
-        await printHtmlWithQz(html, {
-            paperSize: settings?.receipt_size || 'A4',
-            printerName: settings?.default_printer || '',
+        const target = await resolvePrintTarget(settings)
+        const effectiveSettings = {
+            ...settings,
+            receipt_size: target.paperSize,
+            default_printer: target.printerName,
+        }
+        await printHtmlWithQz(getHtml(effectiveSettings), {
+            paperSize: target.paperSize,
+            printerName: target.printerName,
         })
         return true
     } catch (e) {
         console.warn('QZ Tray print failed, falling back to browser print:', e)
-        browserIframePrint(html)
+        browserIframePrint(getHtml(settings))
         return false
     }
 }
@@ -55,8 +64,7 @@ export async function silentPrint(html, settings = {}) {
 export default function OrderDetailsModal({ order, onClose, onDiscount, onEditOrder, onFullReturn }) {
     const { appSettings } = usePage().props
     const handlePrint = () => {
-        const printContent = buildPrintHTML(order, appSettings)
-        silentPrint(printContent, appSettings)
+        silentPrint((s) => buildPrintHTML(order, s), appSettings)
     }
 
     return (

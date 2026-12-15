@@ -25,7 +25,8 @@ class OffersController extends Controller
      */
     public function apiIndex(Request $request)
     {
-        $query = Offer::with(['product.media', 'product.category', 'creator'])
+        $query = Offer::whereHas('product', fn($q) => $q->where('is_hidden', false))
+            ->with(['product.media', 'product.category', 'creator'])
             ->latest();
 
         $paginator = $query->simplePaginate(20);
@@ -48,6 +49,7 @@ class OffersController extends Controller
     public function apiActiveOffers(Request $request)
     {
         $offers = Offer::active()
+            ->whereHas('product', fn($q) => $q->where('is_hidden', false))
             ->with(['product.media', 'product.category'])
             ->latest()
             ->get()
@@ -72,7 +74,7 @@ class OffersController extends Controller
             'expires_at'        => 'required|date|after:now',
         ]);
 
-        $product = Product::findOrFail($request->product_id);
+        $product = Product::visible()->findOrFail($request->product_id);
 
         // Deactivate any existing active offer for this product
         Offer::where('product_id', $product->id)

@@ -149,8 +149,7 @@ export default function OrdersIndex({
         setLoadingDetails(true)
         try {
             const res = await api.get(`/orders/${order.raw_id}`)
-            const html = buildPrintHTML(res.data.order, appSettings)
-            silentPrint(html, appSettings)
+            silentPrint((s) => buildPrintHTML(res.data.order, s), appSettings)
         } catch {
             setAlert({ type: 'error', message: 'تعذر تحميل تفاصيل الطلب للطباعة' })
         } finally {

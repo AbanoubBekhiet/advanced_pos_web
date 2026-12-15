@@ -23,7 +23,7 @@ class CategoriesController extends Controller
                 'id' => $category->id,
                 'name' => $category->name,
                 'image_url' => $imageUrl,
-                'products_count' => $category->products()->count(),
+                'products_count' => $category->products()->visible()->count(),
             ];
         });
 
@@ -106,7 +106,7 @@ class CategoriesController extends Controller
                 'id' => $category->id,
                 'name' => $category->name,
                 'image_url' => $imageUrl,
-                'products_count' => $category->products()->count(),
+                'products_count' => $category->products()->visible()->count(),
             ];
         });
 

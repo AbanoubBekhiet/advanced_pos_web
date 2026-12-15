@@ -1334,7 +1334,7 @@ class CustomersController extends Controller
 
         $items = collect($paginator->items())->map(function($cart) {
             $product = $cart->product;
-            if (!$product) return null;
+            if (!$product || $product->is_hidden) return null;
             
             $offer = $product->activeOffer;
             $price = $offer ? $offer->offer_price : floatval($product->price);
@@ -1380,9 +1380,9 @@ class CustomersController extends Controller
             'delta' => 'nullable|numeric',
         ]);
 
-        $product = \App\Models\Product::find($productId);
+        $product = \App\Models\Product::visible()->find($productId);
         if (!$product) {
-            return response()->json(['success' => false, 'message' => 'المنتج غير موجود'], 404);
+            return response()->json(['success' => false, 'message' => 'المنتج غير موجود أو مخفي'], 404);
         }
 
         $cart = \App\Models\CustomerCart::where('user_id', $id)->where('product_id', $productId)->first();
@@ -1447,7 +1447,7 @@ class CustomersController extends Controller
 
             foreach ($cartItems as $cart) {
                 $product = $cart->product;
-                if (!$product) continue;
+                if (!$product || $product->is_hidden) continue;
 
                 $qty = floatval($cart->quantity);
                 if ($qty <= 0) continue;
@@ -1554,7 +1554,7 @@ class CustomersController extends Controller
     {
         $paginator = \App\Models\Wishlist::where('user_id', $id)
             ->whereHas('product', function ($q) {
-                $q->where('is_available_on_app', true);
+                $q->where('is_available_on_app', true)->where('is_hidden', false);
             })
             ->with('product')
             ->latest()
@@ -1636,7 +1636,7 @@ class CustomersController extends Controller
 
             $items = $user->customerCarts->map(function($cart) {
                 $product = $cart->product;
-                if (!$product) return null;
+                if (!$product || $product->is_hidden) return null;
 
                 $offer = $product->activeOffer;
                 $price = $offer ? floatval($offer->offer_price) : $product->getEffectiveAppPrice();

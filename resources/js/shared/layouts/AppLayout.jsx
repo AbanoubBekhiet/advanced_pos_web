@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Sidebar, Header } from '../components'
 import { getUserRole, isCustomer, isSubAdmin } from '../services/api'
 
-export default function AppLayout({ children, title, subtitle }) {
+export default function AppLayout({ children, title, subtitle, leftScrollbar = false, scrollRef = null }) {
     const [collapsed, setCollapsed] = useState(false)
     const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -24,7 +24,7 @@ export default function AppLayout({ children, title, subtitle }) {
     }, [])
 
     return (
-        <div className="min-h-screen" dir="rtl" style={{ backgroundColor: '#FAF9F6' }}>
+        <div className={leftScrollbar ? 'h-screen overflow-hidden' : 'min-h-screen'} dir="rtl" style={{ backgroundColor: '#FAF9F6' }}>
             {/* Mobile Overlay */}
             {mobileOpen && (
                 <div
@@ -45,7 +45,11 @@ export default function AppLayout({ children, title, subtitle }) {
             </div>
 
             {/* Main Content */}
-            <div className={`transition-all duration-300 ${collapsed ? 'lg:mr-20' : 'lg:mr-64'}`}>
+            <div
+                ref={scrollRef}
+                className={`transition-all duration-300 ${collapsed ? 'lg:mr-20' : 'lg:mr-64'} ${leftScrollbar ? 'h-screen overflow-y-auto' : ''}`}
+                dir="rtl"
+            >
                 <Header
                     title={title}
                     subtitle={subtitle}

@@ -2,9 +2,8 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppLayout from '../../shared/layouts/AppLayout'
 import { Button, SearchInput } from '../../shared/components'
-import ProductCard from './components/ProductCard'
 import CategoryFilter from './components/CategoryFilter'
-import { Plus, LayoutGrid, List, Edit2, Trash2, X, Image as ImageIcon, UploadCloud, Info, Download, Tag, Printer, ChevronUp, ChevronDown, Check, History, Truck } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Image as ImageIcon, UploadCloud, Info, Download, Tag, Printer, ChevronDown, Check, History, Truck, EyeOff } from 'lucide-react'
 import api, { getLogoUrl } from '../../shared/services/api'
 
 function ProductPricingFields({ formData, setFormData, formErrors }) {
@@ -116,7 +115,6 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
     const [stockFilter, setStockFilter] = useState(initialFilters?.stock_status || 'all')
     const [sortBy, setSortBy] = useState(initialFilters?.sort_by || 'latest')
     const [appFilter, setAppFilter] = useState(initialFilters?.app_status || 'all')
-    const [viewMode, setViewMode] = useState('list')
     
     const [isAddOpen, setIsAddOpen] = useState(false)
     const [editingProduct, setEditingProduct] = useState(null)
@@ -144,40 +142,6 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
         } finally {
             setLoadingHistory(false)
         }
-    }
-
-    // Floating Side Scroll State & Handlers
-    const [scrollProgress, setScrollProgress] = useState(0)
-
-    useEffect(() => {
-        const handleScroll = () => {
-            const scrollTop = window.scrollY || document.documentElement.scrollTop
-            const scrollHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight
-            if (scrollHeight > 0) {
-                setScrollProgress(Math.min(100, Math.max(0, Math.round((scrollTop / scrollHeight) * 100))))
-            } else {
-                setScrollProgress(0)
-            }
-        }
-
-        window.addEventListener('scroll', handleScroll, { passive: true })
-        handleScroll()
-        return () => window.removeEventListener('scroll', handleScroll)
-    }, [])
-
-    const scrollToTop = () => {
-        window.scrollTo({ top: 0, behavior: 'smooth' })
-    }
-
-    const scrollToBottom = () => {
-        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })
-    }
-
-    const handleTrackClick = (e) => {
-        const rect = e.currentTarget.getBoundingClientRect()
-        const clickRatio = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
-        const scrollHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight
-        window.scrollTo({ top: clickRatio * scrollHeight, behavior: 'smooth' })
     }
 
     // Offer Modal State
@@ -323,6 +287,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
     const [hasMore, setHasMore] = useState(() => initialProducts?.next_page != null)
     const [isLoadingMore, setIsLoadingMore] = useState(false)
     const loadMoreRef = useRef(null)
+    const scrollContainerRef = useRef(null)
 
     // Reset pagination when search, category, or filters change
     useEffect(() => {
@@ -386,7 +351,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                     }).catch(() => setIsLoadingMore(false))
                 }
             },
-            { threshold: 0.1 }
+            { root: scrollContainerRef.current || null, threshold: 0.1 }
         )
         observer.observe(loadMoreRef.current)
         return () => observer.disconnect()
@@ -453,18 +418,47 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
         }
     })
 
+    // Hide Product Mutation
+    const hideMutation = useMutation({
+        mutationFn: async (id) => {
+            const res = await api.post(`/products/${id}/hide`)
+            return { data: res.data, id }
+        },
+        onSuccess: ({ data, id }) => {
+            setAllProducts(prev => prev.filter(p => p.id !== id))
+            setAlert({ type: 'success', message: data.message || 'تم إخفاء المنتج بنجاح!' })
+            queryClient.invalidateQueries({ queryKey: ['products'] })
+            queryClient.invalidateQueries({ queryKey: ['hidden-products'] })
+            queryClient.invalidateQueries({ queryKey: ['pos'] })
+            queryClient.invalidateQueries({ queryKey: ['offers'] })
+            queryClient.invalidateQueries({ queryKey: ['categories'] })
+            queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+        },
+        onError: (err) => {
+            setAlert({ type: 'error', message: err.response?.data?.message || 'حدث خطأ أثناء إخفاء المنتج' })
+        }
+    })
+
     // Delete Product Mutation
     const deleteMutation = useMutation({
         mutationFn: async (id) => {
             const res = await api.delete(`/products/${id}`)
-            return res.data
+            return { data: res.data, id }
         },
-        onSuccess: (data) => {
+        onSuccess: ({ data, id }) => {
+            setAllProducts(prev => prev.filter(p => p.id !== id))
             setAlert({ type: 'success', message: data.message || 'تم حذف المنتج بنجاح!' })
             queryClient.invalidateQueries({ queryKey: ['products'] })
         },
-        onError: (err) => {
-            setAlert({ type: 'error', message: err.response?.data?.message || 'حدث خطأ أثناء حذف المنتج' })
+        onError: (err, id) => {
+            const errData = err.response?.data
+            if (errData?.can_hide) {
+                if (window.confirm(`${errData.message}\n\nهل تريد إخفاء المنتج ونقله إلى صفحة المنتجات المخفية بدلاً من الحذف؟`)) {
+                    hideMutation.mutate(id)
+                    return
+                }
+            }
+            setAlert({ type: 'error', message: errData?.message || 'حدث خطأ أثناء حذف المنتج' })
         }
     })
 
@@ -583,6 +577,12 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
         }
     }
 
+    const handleHide = (product) => {
+        if (window.confirm(`هل تريد إخفاء المنتج «${product.name}»؟\n\nسيختفي من صفحة المنتجات والكاشير (POS) والموردين والتطبيق، ويمكنك استعادته في أي وقت من صفحة المنتجات المخفية.`)) {
+            hideMutation.mutate(product.id)
+        }
+    }
+
     const handleImportSubmit = (e) => {
         e.preventDefault()
         if (!importFile) return
@@ -661,7 +661,12 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
     }
 
     return (
-        <AppLayout title="المنتجات" subtitle={`إجمالي ${totalCount || loadedProducts.length} منتج متوفر`}>
+        <AppLayout
+            title="المنتجات"
+            subtitle={`إجمالي ${totalCount || loadedProducts.length} منتج متوفر`}
+            leftScrollbar
+            scrollRef={scrollContainerRef}
+        >
             {/* Status/Flash Alerts */}
             {alert && (
                 <div 
@@ -684,67 +689,35 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
             )}
 
             {/* Toolbar */}
-            <div className="flex flex-col gap-4 mb-6" dir="rtl">
-                {/* Top Row: Category Filter and View Toggle */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex-1 flex overflow-x-auto pb-1 -mb-1">
-                        <CategoryFilter
-                            categories={categories}
-                            selected={selectedCategory}
-                            onChange={setSelectedCategory}
-                        />
-                    </div>
-                    <div className="flex items-center bg-[#EAE8E2] rounded-xl p-1 flex-shrink-0">
-                        <button
-                            onClick={() => setViewMode('list')}
-                            className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-white shadow-sm text-primary-600' : 'text-[#7C7870]'}`}
-                            title="عرض كصفوف"
-                        >
-                            <List className="w-4 h-4" />
-                        </button>
-                        <button
-                            onClick={() => setViewMode('grid')}
-                            className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-white shadow-sm text-primary-600' : 'text-[#7C7870]'}`}
-                            title="عرض ككروت"
-                        >
-                            <LayoutGrid className="w-4 h-4" />
-                        </button>
-                    </div>
+            <div className="flex flex-col gap-3.5 mb-6" dir="rtl">
+                {/* Row 1: Grab-scrollable Categories */}
+                <div className="w-full min-w-0">
+                    <CategoryFilter
+                        categories={categories}
+                        selected={selectedCategory}
+                        onChange={setSelectedCategory}
+                    />
                 </div>
 
-                {/* Bottom Row: Search, Filters and Action Buttons */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div className="flex flex-wrap items-center gap-2.5 flex-1">
-                        <SearchInput
-                            placeholder="البحث عن المنتجات..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            className="w-full sm:w-64"
-                        />
+                {/* Row 2: Search Input */}
+                <div className="w-full">
+                    <SearchInput
+                        placeholder="البحث عن المنتجات..."
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        className="w-full sm:max-w-md"
+                    />
+                </div>
 
-                        {/* فلتر حالة المخزون (الكل / فيها كمية / قربت تنفذ / نفذت) */}
-                        <div className="relative">
-                            <select
-                                value={stockFilter}
-                                onChange={(e) => setStockFilter(e.target.value)}
-                                className="h-11 px-3.5 pl-8 rounded-xl border border-[#D6D4CE] bg-white text-xs sm:text-sm font-bold text-[#1A2D23] focus:outline-none focus:border-[#2E5A44] transition-colors appearance-none cursor-pointer"
-                            >
-                                <option value="all">كل المنتجات (المخزون)</option>
-                                <option value="in_stock">فيها كمية (متوفر)</option>
-                                <option value="low_stock">قربت تنفذ (≤ 5)</option>
-                                <option value="out_of_stock">نفذت (غير متوفر)</option>
-                            </select>
-                            <div className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#7C7870]">
-                                <ChevronDown className="w-4 h-4" />
-                            </div>
-                        </div>
-
-                        {/* فلتر الترتيب التنازلي / التصاعدي */}
+                {/* Row 3: Filters + Actions */}
+                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        {/* الترتيب الطبيعي / حسب الكمية */}
                         <div className="relative">
                             <select
                                 value={sortBy}
                                 onChange={(e) => setSortBy(e.target.value)}
-                                className="h-11 px-3.5 pl-8 rounded-xl border border-[#D6D4CE] bg-white text-xs sm:text-sm font-bold text-[#1A2D23] focus:outline-none focus:border-[#2E5A44] transition-colors appearance-none cursor-pointer"
+                                className="h-10 px-3.5 pl-8 rounded-xl border border-[#D6D4CE] bg-white text-xs sm:text-sm font-bold text-[#1A2D23] focus:outline-none focus:border-[#2E5A44] transition-colors appearance-none cursor-pointer"
                             >
                                 <option value="latest">الترتيب الطبيعي (الأحدث)</option>
                                 <option value="stock_desc">ترتيب تنازلي حسب الكمية</option>
@@ -755,12 +728,12 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                             </div>
                         </div>
 
-                        {/* فلتر تطبيق الموبايل (Select: الترتيب الطبيعي / معروض في التطبيق / مش معروض في التطبيق) */}
+                        {/* تطبيق الموبايل */}
                         <div className="relative">
                             <select
                                 value={appFilter}
                                 onChange={(e) => setAppFilter(e.target.value)}
-                                className="h-11 px-3.5 pl-8 rounded-xl border border-[#D6D4CE] bg-white text-xs sm:text-sm font-bold text-[#1A2D23] focus:outline-none focus:border-[#2E5A44] transition-colors appearance-none cursor-pointer"
+                                className="h-10 px-3.5 pl-8 rounded-xl border border-[#D6D4CE] bg-white text-xs sm:text-sm font-bold text-[#1A2D23] focus:outline-none focus:border-[#2E5A44] transition-colors appearance-none cursor-pointer"
                             >
                                 <option value="all">تطبيق الموبايل (الكل)</option>
                                 <option value="available">معروض في التطبيق</option>
@@ -770,11 +743,29 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                 <ChevronDown className="w-4 h-4" />
                             </div>
                         </div>
+
+                        {/* كل المنتجات / حالة المخزون */}
+                        <div className="relative">
+                            <select
+                                value={stockFilter}
+                                onChange={(e) => setStockFilter(e.target.value)}
+                                className="h-10 px-3.5 pl-8 rounded-xl border border-[#D6D4CE] bg-white text-xs sm:text-sm font-bold text-[#1A2D23] focus:outline-none focus:border-[#2E5A44] transition-colors appearance-none cursor-pointer"
+                            >
+                                <option value="all">كل المنتجات (المخزون)</option>
+                                <option value="in_stock">فيها كمية (متوفر)</option>
+                                <option value="low_stock">قربت تنفذ (≤ 5)</option>
+                                <option value="out_of_stock">نفذت (غير متوفر)</option>
+                            </select>
+                            <div className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#7C7870]">
+                                <ChevronDown className="w-4 h-4" />
+                            </div>
+                        </div>
                     </div>
+
                     <div className="flex flex-wrap items-center gap-2">
                         <button
                             onClick={() => setIsImportOpen(true)}
-                            className="px-4 py-2.5 rounded-xl font-bold text-sm border border-[#2E5A44] text-[#2E5A44] transition-all hover:bg-[#EEF4F1] active:scale-95 flex items-center justify-center gap-2"
+                            className="h-10 px-4 rounded-xl font-bold text-xs sm:text-sm border border-[#2E5A44] text-[#2E5A44] bg-white transition-all hover:bg-[#EEF4F1] active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap"
                         >
                             <UploadCloud className="w-4 h-4" />
                             استيراد (CSV)
@@ -784,39 +775,19 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                 setExportSelectedCategories(['all']);
                                 setIsExportModalOpen(true);
                             }}
-                            className="px-4 py-2.5 rounded-xl font-bold text-sm border border-[#2E5A44] text-[#2E5A44] transition-all hover:bg-[#EEF4F1] active:scale-95 flex items-center justify-center gap-2"
+                            className="h-10 px-4 rounded-xl font-bold text-xs sm:text-sm border border-[#2E5A44] text-[#2E5A44] bg-white transition-all hover:bg-[#EEF4F1] active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap"
                         >
                             <Printer className="w-4 h-4" />
                             تصدير / طباعة
                         </button>
-                        <Button icon={Plus} onClick={openAddModal}>إضافة منتج</Button>
+                        <Button icon={Plus} onClick={openAddModal} className="h-10 whitespace-nowrap">إضافة منتج</Button>
                     </div>
                 </div>
             </div>
 
-            {/* Product Grid / List */}
-            {viewMode === 'grid' ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
-                    {loadedProducts.map((product, i) => (
-                        <div key={product.id}>
-                            <ProductCard 
-                                product={product} 
-                                index={i}
-                                onEdit={openEditModal}
-                                onDelete={handleDelete}
-                                onAddOffer={openOfferModal}
-                            />
-                        </div>
-                    ))}
-                    {loadedProducts.length === 0 && (
-                        <div className="col-span-full bg-white rounded-2xl p-12 text-center border border-[#EAE8E2]">
-                            <p className="text-sm font-semibold text-[#9A978F]">لم يتم العثور على أي منتج مطابق للبحث</p>
-                        </div>
-                    )}
-                </div>
-            ) : (
-                <div className="bg-white rounded-2xl border border-surface-100 overflow-hidden text-right" dir="rtl">
-                    <table className="w-full text-right">
+            {/* Product List (Rows Only) */}
+            <div className="bg-white rounded-2xl border border-surface-100 overflow-hidden text-right" dir="rtl">
+                <table className="w-full text-right">
                         <thead>
                             <tr className="border-b border-[#EAE8E2]" style={{ backgroundColor: '#FAF9F6' }}>
                                 <th className="text-center text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-3 py-2 w-14">#</th>
@@ -917,6 +888,13 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                                 <Edit2 className="w-4 h-4" />
                                             </button>
                                             <button
+                                                onClick={() => handleHide(product)}
+                                                className="p-1 rounded-lg hover:bg-amber-50 text-[#7C7870] hover:text-amber-700 transition-colors"
+                                                title="إخفاء المنتج"
+                                            >
+                                                <EyeOff className="w-4 h-4" />
+                                            </button>
+                                            <button
                                                 onClick={() => handleDelete(product)}
                                                 className="p-1 rounded-lg hover:bg-[#FAF9F6] text-[#7C7870] hover:text-[#C0392B] transition-colors"
                                                 title="حذف"
@@ -935,9 +913,8 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                 </tr>
                             )}
                         </tbody>
-                    </table>
-                </div>
-            )}
+                </table>
+            </div>
 
             {/* Infinite Scroll Sentinel */}
             {hasMore && (
@@ -1731,54 +1708,6 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                 </div>
             )}
 
-            {/* Floating Side Scroll Controller */}
-            <div 
-                className="fixed left-5 sm:left-7 bottom-8 z-30 hidden md:flex flex-col items-center gap-1.5 p-2 bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-[#EAE8E2] transition-all duration-300 hover:shadow-2xl select-none"
-                style={{ direction: 'rtl' }}
-            >
-                {/* Scroll to Top Button */}
-                <button
-                    type="button"
-                    onClick={scrollToTop}
-                    className="p-2.5 rounded-xl hover:bg-[#EBF5EF] text-[#5C5950] hover:text-[#2E5A44] transition-all active:scale-90 group relative flex items-center justify-center cursor-pointer"
-                    title="الصعود لأول الصفحة"
-                >
-                    <ChevronUp className="w-5 h-5 transition-transform group-hover:-translate-y-0.5" />
-                    <span className="absolute left-full ml-2.5 px-2.5 py-1 bg-[#1A2D23] text-white text-[11px] font-bold rounded-lg opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-lg">
-                        أول الصفحة
-                    </span>
-                </button>
-
-                {/* Interactive Scroll Progress Track */}
-                <div 
-                    onClick={handleTrackClick}
-                    className="w-2 h-20 bg-[#F4F3EF] hover:bg-[#EAE8E2] rounded-full overflow-hidden relative my-0.5 cursor-pointer transition-colors group relative"
-                    title={`انقر للتنقل السريع (${scrollProgress}%)`}
-                >
-                    <div
-                        className="w-full bg-[#2E5A44] rounded-full transition-all duration-150 pointer-events-none"
-                        style={{ height: `${scrollProgress}%` }}
-                    />
-                </div>
-
-                {/* Percentage Display */}
-                <span className="text-[10px] font-bold text-[#7C7870] font-mono leading-none py-0.5" dir="ltr">
-                    {scrollProgress}%
-                </span>
-
-                {/* Scroll to Bottom Button */}
-                <button
-                    type="button"
-                    onClick={scrollToBottom}
-                    className="p-2.5 rounded-xl hover:bg-[#EBF5EF] text-[#5C5950] hover:text-[#2E5A44] transition-all active:scale-90 group relative flex items-center justify-center cursor-pointer"
-                    title="النزول لآخر الصفحة"
-                >
-                    <ChevronDown className="w-5 h-5 transition-transform group-hover:translate-y-0.5" />
-                    <span className="absolute left-full ml-2.5 px-2.5 py-1 bg-[#1A2D23] text-white text-[11px] font-bold rounded-lg opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity whitespace-nowrap shadow-lg">
-                        آخر الصفحة
-                    </span>
-                </button>
-            </div>
             {/* PRODUCT SUPPLY HISTORY MODAL */}
             {historyProduct && (
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in" dir="rtl">

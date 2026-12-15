@@ -22,6 +22,9 @@ class SettingsController extends Controller
             $receiptSize = 'A4';
         }
         $defaultPrinter = Setting::get('default_printer', '') ?? '';
+        $printerA4      = Setting::get('printer_a4', '') ?? '';
+        $printerA5      = Setting::get('printer_a5', '') ?? '';
+        $printer80mm    = Setting::get('printer_80mm', '') ?? '';
         $phone1         = Setting::get('phone1', '');
         $phone2         = Setting::get('phone2', '');
 
@@ -45,6 +48,9 @@ class SettingsController extends Controller
             'receipt_logo_url'         => $receiptLogoUrl,
             'receipt_size'             => $receiptSize,
             'default_printer'          => $defaultPrinter,
+            'printer_a4'               => $printerA4,
+            'printer_a5'               => $printerA5,
+            'printer_80mm'             => $printer80mm,
             'phone1'                   => $phone1,
             'phone2'                   => $phone2,
             'pos_default_payment_type' => $paymentType,
@@ -62,6 +68,9 @@ class SettingsController extends Controller
             'receipt_logo'             => 'nullable|file|max:5120',
             'receipt_size'             => 'nullable|in:A4,A5,80mm',
             'default_printer'          => 'nullable|string|max:255',
+            'printer_a4'               => 'nullable|string|max:255',
+            'printer_a5'               => 'nullable|string|max:255',
+            'printer_80mm'             => 'nullable|string|max:255',
             'phone1'                   => 'nullable|string|max:30',
             'phone2'                   => 'nullable|string|max:30',
             'pos_default_payment_type' => 'nullable|in:كاش,آجل',
@@ -72,10 +81,21 @@ class SettingsController extends Controller
         ]);
 
         Setting::set('receipt_name', $request->receipt_name);
-        Setting::set('receipt_size', $request->receipt_size ?: 'A4');
+        $savedSize = $request->receipt_size ?: 'A4';
+        Setting::set('receipt_size', $savedSize);
+        foreach (['printer_a4', 'printer_a5', 'printer_80mm'] as $printerKey) {
+            if ($request->has($printerKey)) {
+                Setting::set($printerKey, trim((string) ($request->input($printerKey) ?? '')));
+            }
+        }
         if ($request->has('default_printer')) {
             $printerName = trim((string) ($request->input('default_printer') ?? ''));
             Setting::set('default_printer', $printerName);
+        } else {
+            $activeKey = $savedSize === '80mm' ? 'printer_80mm' : ($savedSize === 'A5' ? 'printer_a5' : 'printer_a4');
+            if ($request->has($activeKey)) {
+                Setting::set('default_printer', trim((string) ($request->input($activeKey) ?? '')));
+            }
         }
         Setting::set('phone1', $request->phone1 ?? '');
         Setting::set('phone2', $request->phone2 ?? '');

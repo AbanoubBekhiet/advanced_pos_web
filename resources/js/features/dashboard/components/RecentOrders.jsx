@@ -24,8 +24,7 @@ export default function RecentOrders({ recentOrders = [] }) {
 
     const handlePrint = (order) => {
         fetchFull(order, (fullOrder) => {
-            const html = buildPrintHTML(fullOrder, appSettings || {})
-            silentPrint(html, appSettings || {})
+            silentPrint((s) => buildPrintHTML(fullOrder, s), appSettings || {})
         })
     }
 

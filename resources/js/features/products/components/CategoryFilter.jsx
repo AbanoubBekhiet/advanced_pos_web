@@ -11,15 +11,14 @@ export default function CategoryFilter({ categories, selected, onChange }) {
     const handleMouseDown = (e) => {
         isMouseDown.current = true
         isDragging.current = false
-        startX.current = e.pageX - scrollRef.current.offsetLeft
+        startX.current = e.clientX
         scrollLeft.current = scrollRef.current.scrollLeft
         setIsGrabbed(true)
     }
 
     const handleMouseMove = (e) => {
         if (!isMouseDown.current) return
-        const x = e.pageX - scrollRef.current.offsetLeft
-        const walk = x - startX.current
+        const walk = e.clientX - startX.current
         if (Math.abs(walk) > 5) {
             isDragging.current = true
         }
@@ -49,7 +48,8 @@ export default function CategoryFilter({ categories, selected, onChange }) {
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUpOrLeave}
             onMouseLeave={handleMouseUpOrLeave}
-            className={`flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none select-none ${
+            onDragStart={(e) => e.preventDefault()}
+            className={`w-full min-w-0 flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none select-none ${
                 isGrabbed ? 'cursor-grabbing' : 'cursor-grab'
             }`}
             dir="rtl"

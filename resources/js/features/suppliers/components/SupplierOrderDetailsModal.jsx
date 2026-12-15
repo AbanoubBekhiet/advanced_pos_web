@@ -13,8 +13,7 @@ export default function SupplierOrderDetailsModal({ order, onClose, onEdit, onDe
     const { appSettings } = usePage().props || {}
 
     const handlePrint = () => {
-        const printContent = buildSupplierPrintHTML(order, appSettings)
-        silentPrint(printContent, appSettings)
+        silentPrint((s) => buildSupplierPrintHTML(order, s), appSettings)
     }
 
     const totalUnits = (order.products || []).reduce((sum, item) => sum + parseFloat(item.quantity || 0), 0)
