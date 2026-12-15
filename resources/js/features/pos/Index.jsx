@@ -767,7 +767,7 @@ export default function POSIndex({
                             </div>
                         ) : (
                             <>
-                                <div className="flex flex-col gap-1.5">
+                                <div className="flex flex-col gap-1">
                                     {allProducts.map((product) => (
                                         <POSProductCard
                                             key={product.id}
