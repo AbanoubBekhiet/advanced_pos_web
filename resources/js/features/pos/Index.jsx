@@ -12,9 +12,8 @@ import api, { isAdmin } from '../../shared/services/api'
 
 const PRICE_TIERS = [
     { key: 'wholesale', label: 'جملة' },
-    { key: 'retail', label: 'تجزئة' },
     { key: 'super_wholesale', label: 'جملة الجملة' },
-    { key: 'app', label: 'تطبيق' },
+    { key: 'retail', label: 'تجزئة' },
 ]
 
 export default function POSIndex({ 
@@ -47,7 +46,6 @@ export default function POSIndex({
         const wholesale = parseFloat(product.wholesale_price ?? product.price ?? 0)
         if (tier === 'retail' && product.retail_price != null) return parseFloat(product.retail_price)
         if (tier === 'super_wholesale' && product.super_wholesale_price != null) return parseFloat(product.super_wholesale_price)
-        if (tier === 'app' && product.app_price != null) return parseFloat(product.app_price)
         return wholesale
     }, [])
 
@@ -879,12 +877,13 @@ export default function POSIndex({
         silentPrint((s) => buildPrintHTML(receiptData, s), settings)
     }
 
-    // Global POS shortcuts: Ctrl+Z (complete order / print receipt) & Ctrl+X (save pending cart)
+    // Global POS shortcuts: F2 (focus search), F4 (focus first cart item price), Ctrl+Z (complete order / print receipt) & Ctrl+X (save pending cart)
     const shortcutStateRef = useRef({})
     shortcutStateRef.current = {
         receipt,
         showFullReturnModal,
         cartLength: cart.length,
+        firstCartItemId: cart[0]?.id || null,
         isSaving,
         editingOrder,
         appSettings,
@@ -897,6 +896,42 @@ export default function POSIndex({
                 e.preventDefault()
                 setReceipt(null)
                 focusSearchInput()
+                return
+            }
+
+            if ((e.key === 'F2' || e.code === 'F2') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+                if (state.receipt || state.showFullReturnModal) return
+                e.preventDefault()
+                e.stopPropagation()
+                const active = document.activeElement
+                if (active && active !== searchInputRef.current && typeof active.blur === 'function') {
+                    active.blur()
+                }
+                setShowCart(false)
+                focusSearchInput()
+                setTimeout(() => {
+                    searchInputRef.current?.focus()
+                    searchInputRef.current?.select?.()
+                }, 0)
+                requestAnimationFrame(() => {
+                    searchInputRef.current?.focus()
+                    searchInputRef.current?.select?.()
+                })
+                return
+            }
+
+            if ((e.key === 'F4' || e.code === 'F4') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+                if (state.receipt || state.showFullReturnModal || !state.firstCartItemId) return
+                e.preventDefault()
+                e.stopPropagation()
+                const active = document.activeElement
+                if (active && typeof active.blur === 'function') {
+                    active.blur()
+                }
+                setShowCart(true)
+                requestAnimationFrame(() => {
+                    cartPriceOpeners.current[state.firstCartItemId]?.()
+                })
                 return
             }
 
@@ -936,8 +971,8 @@ export default function POSIndex({
             }
         }
 
-        window.addEventListener('keydown', handleGlobalKeyDown)
-        return () => window.removeEventListener('keydown', handleGlobalKeyDown)
+        document.addEventListener('keydown', handleGlobalKeyDown, true)
+        return () => document.removeEventListener('keydown', handleGlobalKeyDown, true)
     }, [focusSearchInput])
 
     return (
@@ -1066,7 +1101,7 @@ export default function POSIndex({
                         <SearchInput
                             inputRef={searchInputRef}
                             autoFocus
-                            placeholder="ابحث عن منتج..."
+                            placeholder="ابحث عن منتج... (F2)"
                             value={searchInput}
                             onChange={(e) => setSearchInput(e.target.value)}
                             onKeyDown={handleSearchKeyDown}
@@ -1077,13 +1112,13 @@ export default function POSIndex({
                             onChange={(categoryId) => setAppliedSearch(prev => ({ ...prev, category_id: categoryId === 'all' ? '' : categoryId }))}
                         />
                         {/* Price Tier Selector (Default: جملة) */}
-                        <div className="flex items-center gap-1 pt-0.5">
+                        <div className="grid grid-cols-3 gap-1 pt-0.5">
                             {PRICE_TIERS.map(tier => (
                                 <button
                                     key={tier.key}
                                     type="button"
                                     onClick={() => handlePriceTierChange(tier.key)}
-                                    className={`flex-1 py-1 px-1.5 rounded-lg text-[11px] font-bold transition-all border cursor-pointer ${
+                                    className={`py-1 px-1 rounded-lg text-[11px] font-bold transition-all border cursor-pointer whitespace-nowrap truncate ${
                                         priceTier === tier.key
                                             ? 'bg-[#2E5A44] text-white border-[#2E5A44] shadow-sm'
                                             : 'bg-[#FAF9F6] text-[#5C5950] border-[#E2E0DA] hover:border-[#ADCBBB]'
@@ -1095,8 +1130,8 @@ export default function POSIndex({
                         </div>
                     </div>
 
-                    {/* Products Grid — 3 columns compact */}
-                    <div className="flex-1 overflow-y-auto p-2">
+                    {/* Products List — ultra-compact vertical spacing */}
+                    <div className="flex-1 overflow-y-auto p-1">
                         {isPosLoading && allProducts.length === 0 ? (
                             <div className="h-full flex items-center justify-center">
                                 <RefreshCw className="w-5 h-5 text-[#9A978F] animate-spin" />
@@ -1107,7 +1142,7 @@ export default function POSIndex({
                             </div>
                         ) : (
                             <>
-                                <div className="flex flex-col gap-1">
+                                <div className="flex flex-col gap-px">
                                     {allProducts.map((product, index) => (
                                         <POSProductCard
                                             key={product.id}

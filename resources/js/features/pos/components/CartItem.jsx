@@ -55,16 +55,14 @@ export default function CartItem({
 
     const priceOptions = [
         { key: 'wholesale', label: 'جملة', value: item.wholesale_price ?? item.price },
-        ...(item.retail_price != null ? [{ key: 'retail', label: 'تجزئة', value: item.retail_price }] : []),
         ...(item.super_wholesale_price != null ? [{ key: 'super_wholesale', label: 'ج.ج', value: item.super_wholesale_price }] : []),
-        ...(item.app_price != null ? [{ key: 'app', label: 'تطبيق', value: item.app_price }] : []),
+        ...(item.retail_price != null ? [{ key: 'retail', label: 'تجزئة', value: item.retail_price }] : []),
     ]
 
     const activeTierLabel = (() => {
         const curr = parseFloat(item.price)
         if (item.retail_price != null && Math.abs(curr - parseFloat(item.retail_price)) < 0.001 && Math.abs(curr - parseFloat(item.wholesale_price ?? item.price)) >= 0.001) return 'تجزئة'
         if (item.super_wholesale_price != null && Math.abs(curr - parseFloat(item.super_wholesale_price)) < 0.001 && Math.abs(curr - parseFloat(item.wholesale_price ?? item.price)) >= 0.001) return 'ج.ج'
-        if (item.app_price != null && Math.abs(curr - parseFloat(item.app_price)) < 0.001 && Math.abs(curr - parseFloat(item.wholesale_price ?? item.price)) >= 0.001) return 'تطبيق'
         return null
     })()
 
@@ -155,22 +153,22 @@ export default function CartItem({
             }`}
             dir="rtl"
         >
-            <td className="p-2 text-center text-xs font-bold text-[#9A978F]">
+            <td className="px-1.5 py-0.5 text-center text-xs font-bold text-[#9A978F]">
                 {index}
             </td>
             
-            <td className="p-2">
+            <td className="px-1.5 py-0.5">
                 <div className="flex items-center gap-1 flex-wrap">
                     <p className="text-sm font-bold text-[#1A2D23] leading-tight max-w-[140px] truncate" title={item.name}>{item.name}</p>
                     {item.unit && (
-                        <span className="text-[9px] font-bold bg-[#D5E6DC] text-[#2E5A44] px-1 py-0.5 rounded-full leading-tight flex-shrink-0">
+                        <span className="text-[9px] font-bold bg-[#D5E6DC] text-[#2E5A44] px-1 py-0 rounded-full leading-tight flex-shrink-0">
                             {item.unit}
                         </span>
                     )}
                 </div>
             </td>
 
-            <td className="p-2 text-center">
+            <td className="px-1.5 py-0.5 text-center">
                 {isEditing ? (
                     <div className="flex flex-col items-center gap-1">
                         <div className="flex items-center justify-center gap-1">
@@ -237,7 +235,7 @@ export default function CartItem({
                             <span className="text-xs text-[#9A978F]">ج</span>
                         </div>
                         {priceOptions.length > 1 && (
-                            <div className="flex items-center justify-center gap-1 flex-wrap max-w-[160px]">
+                            <div className="flex items-center justify-center gap-1 whitespace-nowrap">
                                 {priceOptions.map(opt => (
                                     <button
                                         key={opt.key}
@@ -246,7 +244,7 @@ export default function CartItem({
                                             e.preventDefault()
                                             handleSelectTierPrice(opt.value)
                                         }}
-                                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer ${
+                                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                                             Math.abs(parseFloat(item.price) - parseFloat(opt.value)) < 0.001
                                                 ? 'bg-[#2E5A44] text-white border-[#2E5A44]'
                                                 : 'bg-[#FAF9F6] text-[#5C5950] border-[#E2E0DA] hover:border-[#2E5A44]'
@@ -256,11 +254,6 @@ export default function CartItem({
                                     </button>
                                 ))}
                             </div>
-                        )}
-                        {minPrice !== null && (
-                            <span className="text-[10px] font-semibold text-[#C0392B]">
-                                الحد الأدنى: {minPrice.toFixed(2)} ج
-                            </span>
                         )}
                     </div>
                 ) : (
@@ -287,7 +280,7 @@ export default function CartItem({
                 )}
             </td>
 
-            <td className="p-2">
+            <td className="px-1.5 py-0.5">
                 <div className="flex items-center justify-center gap-1">
                     <button
                         onClick={() => onDecrement(item.id)}
@@ -350,8 +343,8 @@ export default function CartItem({
                 </div>
             </td>
 
-            <td className="p-2">
-                <div className="flex items-center justify-end gap-2">
+            <td className="px-1.5 py-0.5">
+                <div className="flex items-center justify-end gap-1.5">
                     <span className="text-sm font-bold text-[#1A2D23] text-left tabular-nums">
                         {(item.price * item.quantity).toFixed(2)} ج
                     </span>

@@ -383,13 +383,13 @@ export default function Cart({
                     </div>
                 ) : (
                     <table className="w-full text-right border-collapse text-sm">
-                        <thead className="bg-[#FAF9F6] sticky top-0 z-10 shadow-[0_1px_0_#EAE8E2]">
+                        <thead className="bg-[#FAF9F6] border-b border-[#EAE8E2]">
                             <tr>
-                                <th className="p-2 font-bold text-[#9A978F] w-6 text-center">#</th>
-                                <th className="p-2 font-bold text-[#9A978F]">المنتج</th>
-                                <th className="p-2 font-bold text-[#9A978F] text-center">السعر</th>
-                                <th className="p-2 font-bold text-[#9A978F] text-center">الكمية</th>
-                                <th className="p-2 font-bold text-[#9A978F] text-center">الإجمالي</th>
+                                <th className="px-1.5 py-1 font-bold text-[#9A978F] w-6 text-center">#</th>
+                                <th className="px-1.5 py-1 font-bold text-[#9A978F]">المنتج</th>
+                                <th className="px-1.5 py-1 font-bold text-[#9A978F] text-center">السعر</th>
+                                <th className="px-1.5 py-1 font-bold text-[#9A978F] text-center">الكمية</th>
+                                <th className="px-1.5 py-1 font-bold text-[#9A978F] text-center">الإجمالي</th>
                             </tr>
                         </thead>
                         <tbody>
