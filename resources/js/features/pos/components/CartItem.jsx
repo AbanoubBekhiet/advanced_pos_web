@@ -5,6 +5,7 @@ export default function CartItem({
     index,
     totalItems = 1,
     item,
+    lastCustomerPriceInfo = null,
     onIncrement,
     onDecrement,
     onQuantityChange,
@@ -53,10 +54,13 @@ export default function CartItem({
     const minPrice = item.min_price !== null && item.min_price !== undefined ? parseFloat(item.min_price) : null
     const isBelowMin = minPrice !== null && parseFloat(item.price) < minPrice
 
+    const lastCustomerPrice = lastCustomerPriceInfo?.price != null ? parseFloat(lastCustomerPriceInfo.price) : null
+
     const priceOptions = [
         { key: 'wholesale', label: 'جملة', value: item.wholesale_price ?? item.price },
         ...(item.super_wholesale_price != null ? [{ key: 'super_wholesale', label: 'ج.ج', value: item.super_wholesale_price }] : []),
         ...(item.retail_price != null ? [{ key: 'retail', label: 'تجزئة', value: item.retail_price }] : []),
+        ...(lastCustomerPrice !== null ? [{ key: 'last_customer', label: 'آخر بيع', value: lastCustomerPrice, meta: lastCustomerPriceInfo }] : []),
     ]
 
     const activeTierLabel = (() => {
@@ -235,48 +239,77 @@ export default function CartItem({
                             <span className="text-xs text-[#9A978F]">ج</span>
                         </div>
                         {priceOptions.length > 1 && (
-                            <div className="flex items-center justify-center gap-1 whitespace-nowrap">
-                                {priceOptions.map(opt => (
-                                    <button
-                                        key={opt.key}
-                                        type="button"
-                                        onMouseDown={(e) => {
-                                            e.preventDefault()
-                                            handleSelectTierPrice(opt.value)
-                                        }}
-                                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
-                                            Math.abs(parseFloat(item.price) - parseFloat(opt.value)) < 0.001
-                                                ? 'bg-[#2E5A44] text-white border-[#2E5A44]'
-                                                : 'bg-[#FAF9F6] text-[#5C5950] border-[#E2E0DA] hover:border-[#2E5A44]'
-                                        }`}
-                                    >
-                                        {opt.label}: {parseFloat(opt.value).toFixed(2)}
-                                    </button>
-                                ))}
+                            <div className="flex flex-wrap items-center justify-center gap-1">
+                                {priceOptions.map(opt => {
+                                    const isSelected = Math.abs(parseFloat(item.price) - parseFloat(opt.value)) < 0.001
+                                    const isLastCustomer = opt.key === 'last_customer'
+                                    const tooltip = isLastCustomer && opt.meta
+                                        ? `آخر سعر بيع للعميل (${opt.meta.order_code}${opt.meta.sold_at ? ' - ' + opt.meta.sold_at : ''})`
+                                        : undefined
+                                    return (
+                                        <button
+                                            key={opt.key}
+                                            type="button"
+                                            title={tooltip}
+                                            onMouseDown={(e) => {
+                                                e.preventDefault()
+                                                handleSelectTierPrice(opt.value)
+                                            }}
+                                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                                                isSelected
+                                                    ? 'bg-[#2E5A44] text-white border-[#2E5A44]'
+                                                    : isLastCustomer
+                                                        ? 'bg-amber-50 text-amber-800 border-amber-200 hover:border-amber-400'
+                                                        : 'bg-[#FAF9F6] text-[#5C5950] border-[#E2E0DA] hover:border-[#2E5A44]'
+                                            }`}
+                                        >
+                                            {opt.label}: {parseFloat(opt.value).toFixed(2)}
+                                        </button>
+                                    )
+                                })}
                             </div>
                         )}
                     </div>
                 ) : (
-                    <button
-                        type="button"
-                        onClick={() => { setTempPrice(item.price); setIsEditing(true) }}
-                        className={`inline-flex flex-col items-center text-xs hover:underline cursor-pointer ${
-                            isBelowMin ? 'text-[#C0392B] font-bold' : 'text-[#5C5950] hover:text-[#2E5A44]'
-                        }`}
-                        title="تعديل السعر أو اختيار فئة سعر"
-                    >
-                        <span>{parseFloat(item.price).toFixed(2)} ج</span>
-                        {activeTierLabel && (
-                            <span className="text-[9px] font-bold text-[#2E5A44] bg-[#EEF4F1] px-1 rounded">
-                                {activeTierLabel}
-                            </span>
+                    <div className="inline-flex flex-col items-center">
+                        <button
+                            type="button"
+                            onClick={() => { setTempPrice(item.price); setIsEditing(true) }}
+                            className={`inline-flex flex-col items-center text-xs hover:underline cursor-pointer ${
+                                isBelowMin ? 'text-[#C0392B] font-bold' : 'text-[#5C5950] hover:text-[#2E5A44]'
+                            }`}
+                            title="تعديل السعر أو اختيار فئة سعر"
+                        >
+                            <span>{parseFloat(item.price).toFixed(2)} ج</span>
+                            {activeTierLabel && (
+                                <span className="text-[9px] font-bold text-[#2E5A44] bg-[#EEF4F1] px-1 rounded">
+                                    {activeTierLabel}
+                                </span>
+                            )}
+                            {isBelowMin && (
+                                <span className="text-[9px] font-bold text-[#C0392B] bg-[#FDEEEC] px-1 rounded">
+                                    أقل من {minPrice.toFixed(2)}
+                                </span>
+                            )}
+                        </button>
+                        {lastCustomerPrice !== null && (
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation()
+                                    onPriceChange(item.id, lastCustomerPrice)
+                                }}
+                                className={`mt-0.5 text-[9px] font-bold px-1.5 py-0.2 rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                                    Math.abs(parseFloat(item.price) - lastCustomerPrice) < 0.001
+                                        ? 'bg-[#2E5A44] text-white border-[#2E5A44]'
+                                        : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                                }`}
+                                title={`آخر سعر بيع للعميل (${lastCustomerPriceInfo.order_code}${lastCustomerPriceInfo.sold_at ? ' - ' + lastCustomerPriceInfo.sold_at : ''}) - اضغط للتطبيق`}
+                            >
+                                آخر بيع: {lastCustomerPrice.toFixed(2)}
+                            </button>
                         )}
-                        {isBelowMin && (
-                            <span className="text-[9px] font-bold text-[#C0392B] bg-[#FDEEEC] px-1 rounded">
-                                أقل من {minPrice.toFixed(2)}
-                            </span>
-                        )}
-                    </button>
+                    </div>
                 )}
             </td>
 

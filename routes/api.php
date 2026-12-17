@@ -92,6 +92,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // POS Endpoints
         Route::get('/pos', [posController::class, 'apiPos']);
+        Route::get('/pos/customer-last-prices', [posController::class, 'apiCustomerLastPrices']);
         Route::get('/pos/active-cart', [posController::class, 'apiGetActiveCart']);
         Route::post('/pos/sync-cart', [posController::class, 'apiSyncCart']);
         Route::post('/pos/clear-cart', [posController::class, 'apiClearCart']);

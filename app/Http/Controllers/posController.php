@@ -928,4 +928,72 @@ class posController extends Controller
 
         return response()->json(['success' => true]);
     }
+
+    /**
+     * Fetch the latest sold unit price per product for a given customer.
+     */
+    public function apiCustomerLastPrices(Request $request)
+    {
+        $request->validate([
+            'customer_id'      => 'required|integer|exists:users,id',
+            'product_ids'      => 'nullable|array',
+            'product_ids.*'    => 'integer',
+            'exclude_order_id' => 'nullable|integer',
+        ]);
+
+        $customerId = intval($request->input('customer_id'));
+        $productIds = array_values(array_unique(array_filter(
+            array_map('intval', $request->input('product_ids', []))
+        )));
+        $excludeOrderId = $request->filled('exclude_order_id') ? intval($request->input('exclude_order_id')) : null;
+
+        $query = DB::table('products_orders as po')
+            ->join('orders as o', 'o.id', '=', 'po.order_id')
+            ->where('o.user_id', $customerId)
+            ->where(function ($q) {
+                $q->whereNull('o.return_status')
+                  ->orWhere('o.return_status', '!=', 'full');
+            })
+            ->where('o.status', '!=', 'cancelled');
+
+        if ($excludeOrderId) {
+            $query->where('o.id', '!=', $excludeOrderId);
+        }
+
+        if (!empty($productIds)) {
+            $query->whereIn('po.product_id', $productIds);
+        }
+
+        $rows = $query
+            ->select([
+                'po.product_id',
+                'po.price',
+                'po.quantity',
+                'o.id as order_id',
+                'o.created_at as sold_at',
+            ])
+            ->orderByDesc('o.created_at')
+            ->orderByDesc('po.id')
+            ->get();
+
+        $prices = [];
+        foreach ($rows as $row) {
+            $pid = (string) $row->product_id;
+            if (isset($prices[$pid])) {
+                continue;
+            }
+            $prices[$pid] = [
+                'price'      => floatval($row->price),
+                'quantity'   => floatval($row->quantity),
+                'order_id'   => intval($row->order_id),
+                'order_code' => '#ORD-' . str_pad($row->order_id, 4, '0', STR_PAD_LEFT),
+                'sold_at'    => $row->sold_at ? \Carbon\Carbon::parse($row->sold_at)->format('Y-m-d') : null,
+            ];
+        }
+
+        return response()->json([
+            'success' => true,
+            'prices'  => $prices,
+        ]);
+    }
 }

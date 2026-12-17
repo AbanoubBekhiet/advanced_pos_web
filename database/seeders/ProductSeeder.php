@@ -125,10 +125,78 @@ class ProductSeeder extends Seeder
             ['name' => 'سائل ممسحة أرضيات جنرال عبير الزهور لتر', 'cost_price' => 38.00, 'price' => 48.00, 'stock' => 165, 'unit' => 'علبة', 'number_of_items_in_unit' => 1, 'category_id' => 3],
             ['name' => 'ديتول جيل منظف ومطهر الأسطح متعدد الأغراض', 'cost_price' => 73.00, 'price' => 90.00, 'stock' => 100, 'unit' => 'علبة', 'number_of_items_in_unit' => 1, 'category_id' => 3],
             ['name' => 'مكعبات تنظيف التواليت بريف نشاط الفراولة 2ق', 'cost_price' => 48.00, 'price' => 60.00, 'stock' => 210, 'unit' => 'علبة', 'number_of_items_in_unit' => 2, 'category_id' => 3],
+
+            // ==========================================
+            // CATEGORY 4: مشروبات وعصائر
+            // ==========================================
+            ['name' => 'شاي ليبتون ناعم 250 جم', 'cost_price' => 52.00, 'price' => 62.00, 'stock' => 120, 'unit' => 'علبة', 'number_of_items_in_unit' => 1, 'category_id' => 4],
+            ['name' => 'نسكافيه كلاسيك برطمان 100 جم', 'cost_price' => 135.00, 'price' => 160.00, 'stock' => 75, 'unit' => 'علبة', 'number_of_items_in_unit' => 1, 'category_id' => 4],
+            ['name' => 'عصير جهينة مانجو لتر', 'cost_price' => 28.00, 'price' => 35.00, 'stock' => 180, 'unit' => 'علبة', 'number_of_items_in_unit' => 1, 'category_id' => 4],
+            ['name' => 'مياه معدنية نستله 1.5 لتر كرتونة 12 ق', 'cost_price' => 78.00, 'price' => 95.00, 'stock' => 90, 'unit' => 'كرتونة', 'number_of_items_in_unit' => 12, 'category_id' => 4],
+
+            // ==========================================
+            // CATEGORY 5: مواد غذائية أساسية
+            // ==========================================
+            ['name' => 'زيت كريستال ذرة 1 لتر', 'cost_price' => 88.00, 'price' => 102.00, 'stock' => 140, 'unit' => 'علبة', 'number_of_items_in_unit' => 1, 'category_id' => 5],
+            ['name' => 'أرز مصري الضحى 1 كجم', 'cost_price' => 30.00, 'price' => 36.00, 'stock' => 250, 'unit' => 'لفة', 'number_of_items_in_unit' => 1, 'category_id' => 5],
+            ['name' => 'مكرونة الملكة خواتم 400 جم', 'cost_price' => 12.00, 'price' => 15.00, 'stock' => 300, 'unit' => 'لفة', 'number_of_items_in_unit' => 1, 'category_id' => 5],
+            ['name' => 'سكر أبيض الأسرة 1 كجم', 'cost_price' => 28.00, 'price' => 34.00, 'stock' => 220, 'unit' => 'لفة', 'number_of_items_in_unit' => 1, 'category_id' => 5],
+
+            // ==========================================
+            // CATEGORY 6: حلويات ومقرمشات
+            // ==========================================
+            ['name' => 'شوكولاتة كادبوري ديري ميلك علبة', 'cost_price' => 210.00, 'price' => 245.00, 'stock' => 65, 'unit' => 'علبة', 'number_of_items_in_unit' => 12, 'category_id' => 6],
+            ['name' => 'بسكويت أولكر شاي علبة 12 باكو', 'cost_price' => 72.00, 'price' => 86.00, 'stock' => 110, 'unit' => 'علبة', 'number_of_items_in_unit' => 12, 'category_id' => 6],
+            ['name' => 'شيبسي عائلي ملح وخل كرتونة', 'cost_price' => 115.00, 'price' => 138.00, 'stock' => 85, 'unit' => 'كرتونة', 'number_of_items_in_unit' => 12, 'category_id' => 6],
+            ['name' => 'مولتو ميني كرواسون شوكولاتة علبة', 'cost_price' => 92.00, 'price' => 110.00, 'stock' => 95, 'unit' => 'علبة', 'number_of_items_in_unit' => 10, 'category_id' => 6],
+
+            // ==========================================
+            // CATEGORY 7: معلبات وصلصات
+            // ==========================================
+            ['name' => 'صلصة طماطم هاينز برطمان 360 جم', 'cost_price' => 27.00, 'price' => 33.00, 'stock' => 160, 'unit' => 'علبة', 'number_of_items_in_unit' => 1, 'category_id' => 7],
+            ['name' => 'تونة صن شاين قطع مفتتة حار', 'cost_price' => 42.00, 'price' => 52.00, 'stock' => 130, 'unit' => 'علبة', 'number_of_items_in_unit' => 1, 'category_id' => 7],
+            ['name' => 'فول مدمس حدائق كاليفورنيا سادة', 'cost_price' => 20.00, 'price' => 25.00, 'stock' => 190, 'unit' => 'علبة', 'number_of_items_in_unit' => 1, 'category_id' => 7],
+            ['name' => 'كاتشب هاينز ضغاط 340 جم', 'cost_price' => 36.00, 'price' => 44.00, 'stock' => 115, 'unit' => 'علبة', 'number_of_items_in_unit' => 1, 'category_id' => 7],
+
+            // ==========================================
+            // CATEGORY 8: ورقيات ومنتجات منزلية
+            // ==========================================
+            ['name' => 'مناديل سحب زينة 550 منديل عرض 3 علب', 'cost_price' => 78.00, 'price' => 95.00, 'stock' => 120, 'unit' => 'لفة', 'number_of_items_in_unit' => 3, 'category_id' => 8],
+            ['name' => 'رول مناديل مطبخ فاين دوار 6 بكرات', 'cost_price' => 85.00, 'price' => 102.00, 'stock' => 90, 'unit' => 'لفة', 'number_of_items_in_unit' => 6, 'category_id' => 8],
+            ['name' => 'أكياس قمامة ثقيلة مقاس كبير لفة', 'cost_price' => 24.00, 'price' => 30.00, 'stock' => 200, 'unit' => 'لفة', 'number_of_items_in_unit' => 1, 'category_id' => 8],
+            ['name' => 'ورق فويل ألومنيوم ستار للمطبخ 10 متر', 'cost_price' => 32.00, 'price' => 40.00, 'stock' => 140, 'unit' => 'علبة', 'number_of_items_in_unit' => 1, 'category_id' => 8],
         ];
 
         foreach ($products as $product) {
-            Product::create(array_merge($product, ['image' => null]));
+            $wholesale = floatval($product['wholesale_price'] ?? $product['price']);
+            $cost = floatval($product['cost_price']);
+            $retail = $product['retail_price'] ?? ($wholesale < 20
+                ? max($wholesale + 0.5, round($wholesale * 1.12 * 2) / 2)
+                : max($wholesale + 1, round($wholesale * 1.12)));
+
+            $margin = $wholesale - $cost;
+            if (!isset($product['super_wholesale_price'])) {
+                if ($margin <= 0.5) {
+                    $superWholesale = round(($cost + $wholesale) / 2, 2);
+                } elseif ($wholesale < 20) {
+                    $superWholesale = round(($wholesale - max(0.5, $margin * 0.2)) * 2) / 2;
+                    if ($superWholesale <= $cost) $superWholesale = round(($cost + $wholesale) / 2, 2);
+                    if ($superWholesale >= $wholesale) $superWholesale = $wholesale - 0.5;
+                } else {
+                    $superWholesale = round($wholesale - max(1, $margin * 0.2));
+                    if ($superWholesale <= $cost) $superWholesale = round(($cost + $wholesale) / 2, 2);
+                    if ($superWholesale >= $wholesale) $superWholesale = $wholesale - 1;
+                }
+            } else {
+                $superWholesale = $product['super_wholesale_price'];
+            }
+
+            Product::create(array_merge($product, [
+                'wholesale_price'       => $wholesale,
+                'retail_price'          => $retail,
+                'super_wholesale_price' => $superWholesale,
+                'image'                 => null,
+            ]));
         }
     }
 }

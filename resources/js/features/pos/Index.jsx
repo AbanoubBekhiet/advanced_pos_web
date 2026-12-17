@@ -363,6 +363,25 @@ export default function POSIndex({
             setSelectedCustomer(defaultCustomer)
         }
     }, [defaultCustomer, cart.length, selectedCustomer])
+
+    const cartProductIds = [...new Set(cart.map(item => Number(item.id)).filter(Boolean))].sort((a, b) => a - b)
+    const cartProductIdsKey = cartProductIds.join(',')
+
+    const { data: customerLastPrices = {} } = useQuery({
+        queryKey: ['pos-customer-last-prices', selectedCustomer?.id || null, editingOrderId || null, cartProductIdsKey],
+        queryFn: async () => {
+            const res = await api.get('/pos/customer-last-prices', {
+                params: {
+                    customer_id: selectedCustomer.id,
+                    product_ids: cartProductIds,
+                    exclude_order_id: editingOrderId || undefined,
+                }
+            })
+            return res.data?.prices || {}
+        },
+        enabled: Boolean(selectedCustomer?.id && cartProductIds.length > 0),
+        staleTime: 30000,
+    })
     const pendingCarts  = Array.isArray(posData?.pendingCarts)
         ? posData.pendingCarts
         : (posData?.pendingCarts?.data ?? (initialPendingCarts?.data ?? (Array.isArray(initialPendingCarts) ? initialPendingCarts : [])))
@@ -489,6 +508,7 @@ export default function POSIndex({
             hadItemsRef.current = false
             setNotice({ type: 'success', text: data.message || 'تم إتمام الطلب بنجاح!' })
             queryClient.invalidateQueries({ queryKey: ['pos-meta'] })
+            queryClient.invalidateQueries({ queryKey: ['pos-customer-last-prices'] })
         },
         onError: (err) => {
             setNotice({ type: 'error', text: err.response?.data?.message || 'حدث خطأ أثناء إتمام الطلب' })
@@ -1198,6 +1218,7 @@ export default function POSIndex({
                             customers={customers}
                             selectedCustomer={selectedCustomer}
                             setSelectedCustomer={setSelectedCustomer}
+                            customerLastPrices={selectedCustomer?.id ? customerLastPrices : {}}
                             isSaving={isSaving}
                             isLoadingCart={!isCartLoaded}
                             editingOrder={editingOrder}

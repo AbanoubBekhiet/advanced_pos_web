@@ -15,6 +15,7 @@ export default function Cart({
     customers,
     selectedCustomer,
     setSelectedCustomer,
+    customerLastPrices = {},
     isSaving = false,
     isLoadingCart = false,
     editingOrder = null,
@@ -399,6 +400,7 @@ export default function Cart({
                                     index={index + 1}
                                     totalItems={items.length}
                                     item={item}
+                                    lastCustomerPriceInfo={selectedCustomer ? (customerLastPrices[String(item.id)] || null) : null}
                                     onIncrement={onIncrement}
                                     onDecrement={onDecrement}
                                     onQuantityChange={onQuantityChange}
