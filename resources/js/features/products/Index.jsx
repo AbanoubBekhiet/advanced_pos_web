@@ -794,64 +794,94 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
             </div>
 
             {/* Product List (Rows Only) */}
-            <div className="bg-white rounded-2xl border border-surface-100 overflow-hidden text-right" dir="rtl">
-                <table className="w-full text-right">
+            <div className="bg-white rounded-2xl border border-[#EAE8E2] overflow-hidden text-right" dir="rtl">
+                <div className="overflow-x-auto">
+                    <table className="w-full text-right">
                         <thead>
                             <tr className="border-b border-[#EAE8E2]" style={{ backgroundColor: '#FAF9F6' }}>
-                                <th className="text-center text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-3 py-2 w-14">#</th>
-                                <th className="text-right text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-5 py-2">المنتج</th>
+                                <th className="text-center text-[11px] sm:text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-1.5 sm:px-3 py-2 w-9 sm:w-14">#</th>
+                                <th className="text-right text-[11px] sm:text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-2 sm:px-5 py-2">المنتج</th>
                                 <th className="text-right text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-5 py-2 hidden sm:table-cell">القسم</th>
-                                <th className="text-right text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-5 py-2">سعر البيع</th>
+                                <th className="text-right text-[11px] sm:text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-2 sm:px-5 py-2 whitespace-nowrap">سعر البيع</th>
                                 <th className="text-right text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-5 py-2 hidden lg:table-cell">سعر التكلفة</th>
                                 <th className="text-right text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-5 py-2 hidden md:table-cell">المخزون</th>
-                                <th className="text-left text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-5 py-2">الخيارات</th>
+                                <th className="text-left text-[11px] sm:text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-2 sm:px-5 py-2">الخيارات</th>
                             </tr>
                         </thead>
                         <tbody>
                             {loadedProducts.map((product, i) => (
                                 <tr key={product.id} className="border-b border-[#FAF9F6] hover:bg-[#FAF9F6]/50 transition-colors">
-                                    <td className="px-3 py-1.5 text-center">
-                                        <span className="text-xs font-bold text-[#2E5A44] bg-[#EBF5EF] px-2 py-0.5 rounded-md font-mono" dir="ltr">
+                                    <td className="px-1.5 sm:px-3 py-2 sm:py-1.5 text-center align-middle">
+                                        <span className="text-[11px] sm:text-xs font-bold text-[#2E5A44] bg-[#EBF5EF] px-1.5 sm:px-2 py-0.5 rounded-md font-mono" dir="ltr">
                                             #{i + 1}
                                         </span>
                                     </td>
-                                    <td className="px-5 py-1.5">
-                                        <div className="flex items-center gap-2.5">
+                                    <td className="px-2 sm:px-5 py-2 sm:py-1.5 align-middle">
+                                        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
                                             {product.image_url ? (
                                                 <img 
                                                     src={product.image_url} 
                                                     alt={product.name} 
-                                                    className="w-8 h-8 rounded-lg object-cover border border-[#EAE8E2]"
+                                                    className="w-8 h-8 rounded-lg object-cover border border-[#EAE8E2] flex-shrink-0"
                                                 />
                                             ) : (
                                                 <img 
                                                     src={getLogoUrl()} 
                                                     alt="logo" 
-                                                    className="w-8 h-8 rounded-lg object-contain p-0.5 border border-[#EAE8E2] opacity-40 bg-[#EEF4F1]"
+                                                    className="w-8 h-8 rounded-lg object-contain p-0.5 border border-[#EAE8E2] opacity-40 bg-[#EEF4F1] flex-shrink-0"
                                                 />
                                             )}
-                                            <span className="text-sm font-semibold text-[#1A2D23]">{product.name}</span>
+                                            <div className="min-w-0 flex-1">
+                                                <span className="text-xs sm:text-sm font-semibold text-[#1A2D23] block break-words leading-snug">
+                                                    {product.name}
+                                                </span>
+                                                <div className="flex items-center flex-wrap gap-1 mt-1 md:hidden text-[10px] font-semibold">
+                                                    {product.category_name && (
+                                                        <span className="sm:hidden px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#7C7870]">
+                                                            {product.category_name}
+                                                        </span>
+                                                    )}
+                                                    {product.stock === 0 ? (
+                                                        <span className="px-1.5 py-0.5 rounded bg-[#FDEEEC] text-[#C0392B] font-bold">
+                                                            نفذت الكمية
+                                                        </span>
+                                                    ) : product.stock <= 5 ? (
+                                                        <span className="px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] font-bold">
+                                                            منخفض ({Number(product.stock).toLocaleString('en-US')} {product.unit})
+                                                        </span>
+                                                    ) : (
+                                                        <span className="px-1.5 py-0.5 rounded bg-[#EBF5EF] text-[#2E5A44]">
+                                                            {Number(product.stock).toLocaleString('en-US')} {product.unit}
+                                                        </span>
+                                                    )}
+                                                    {product.cost_price > 0 && (
+                                                        <span className="lg:hidden px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E]">
+                                                            تكلفة: {Number(product.cost_price).toFixed(2)}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
                                         </div>
                                     </td>
                                     <td className="px-5 py-1.5 text-sm text-[#7C7870] hidden sm:table-cell">{product.category_name}</td>
-                                    <td className="px-5 py-1.5">
+                                    <td className="px-2 sm:px-5 py-2 sm:py-1.5 align-middle">
                                         <div className="flex flex-col gap-0.5">
-                                            <span className="text-sm font-bold text-[#1A2D23]">
-                                                {(product.wholesale_price ?? product.price).toFixed(2)} ج
+                                            <span className="text-xs sm:text-sm font-bold text-[#1A2D23] whitespace-nowrap">
+                                                {Number(product.wholesale_price ?? product.price ?? 0).toFixed(2)} ج
                                             </span>
                                             {(product.retail_price != null || product.super_wholesale_price != null || product.app_price != null || product.min_price != null) && (
-                                                <div className="flex items-center gap-1 flex-wrap text-[10px] font-semibold">
+                                                <div className="flex items-center gap-1 flex-wrap text-[9px] sm:text-[10px] font-semibold">
                                                     {product.retail_price != null && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950]">تجزئة: {Number(product.retail_price).toFixed(2)}</span>
+                                                        <span className="px-1 sm:px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950] whitespace-nowrap">تجزئة: {Number(product.retail_price).toFixed(2)}</span>
                                                     )}
                                                     {product.super_wholesale_price != null && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950]">ج.ج: {Number(product.super_wholesale_price).toFixed(2)}</span>
+                                                        <span className="px-1 sm:px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950] whitespace-nowrap">ج.ج: {Number(product.super_wholesale_price).toFixed(2)}</span>
                                                     )}
                                                     {product.app_price != null && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-[#EEF4F1] border border-[#ADCBBB] text-[#2E5A44]">تطبيق: {Number(product.app_price).toFixed(2)}</span>
+                                                        <span className="px-1 sm:px-1.5 py-0.5 rounded bg-[#EEF4F1] border border-[#ADCBBB] text-[#2E5A44] whitespace-nowrap">تطبيق: {Number(product.app_price).toFixed(2)}</span>
                                                     )}
                                                     {product.min_price != null && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-[#FDEEEC] border border-[#F5C2C0] text-[#C0392B]">أدنى: {Number(product.min_price).toFixed(2)}</span>
+                                                        <span className="px-1 sm:px-1.5 py-0.5 rounded bg-[#FDEEEC] border border-[#F5C2C0] text-[#C0392B] whitespace-nowrap">أدنى: {Number(product.min_price).toFixed(2)}</span>
                                                     )}
                                                 </div>
                                             )}
@@ -859,7 +889,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                     </td>
                                     <td className="px-5 py-1.5 hidden lg:table-cell">
                                         {product.cost_price > 0
-                                            ? <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#FEF3C7', color: '#92400E' }}>{product.cost_price.toFixed(2)} ج.م</span>
+                                            ? <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#FEF3C7', color: '#92400E' }}>{Number(product.cost_price).toFixed(2)} ج.م</span>
                                             : <span className="text-xs text-[#B8B5AE]">—</span>
                                         }
                                     </td>
@@ -872,8 +902,8 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                             <span>{Number(product.stock).toLocaleString('en-US')} {product.unit}</span>
                                         )}
                                     </td>
-                                    <td className="px-5 py-1.5 text-left">
-                                        <div className="flex items-center justify-end gap-1.5">
+                                    <td className="px-1.5 sm:px-5 py-2 sm:py-1.5 text-left align-middle">
+                                        <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-1 sm:gap-1.5 max-w-[82px] sm:max-w-none mr-auto sm:mr-0">
                                             <button
                                                 onClick={() => openSupplyHistoryModal(product)}
                                                 className="p-1 rounded-lg hover:bg-blue-50 text-[#7C7870] hover:text-blue-700 transition-colors"
@@ -916,12 +946,13 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                             {loadedProducts.length === 0 && (
                                 <tr>
                                     <td colSpan="7" className="px-6 py-12 text-center text-sm font-semibold text-[#9A978F]">
-                                        لم يتم العثور على أي منتج مطابق للبحث
+                                        {isProductsLoading ? 'جاري تحميل المنتجات...' : 'لم يتم العثور على أي منتج مطابق للبحث'}
                                     </td>
                                 </tr>
                             )}
                         </tbody>
-                </table>
+                    </table>
+                </div>
             </div>
 
             {/* Infinite Scroll Sentinel */}

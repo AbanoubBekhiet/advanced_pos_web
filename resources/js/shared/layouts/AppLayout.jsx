@@ -54,7 +54,7 @@ export default function AppLayout({ children, title, subtitle, leftScrollbar = f
             {/* Main Content */}
             <div
                 ref={scrollRef}
-                className={`transition-all duration-300 ${collapsed ? 'lg:mr-20' : 'lg:mr-64'} ${leftScrollbar ? 'h-screen overflow-y-auto' : ''}`}
+                className={`transition-all duration-300 min-w-0 ${collapsed ? 'lg:mr-20' : 'lg:mr-64'} ${leftScrollbar ? 'h-screen overflow-y-auto overflow-x-hidden' : ''}`}
                 dir="rtl"
             >
                 <Header
@@ -62,7 +62,7 @@ export default function AppLayout({ children, title, subtitle, leftScrollbar = f
                     subtitle={subtitle}
                     onMenuClick={() => setMobileOpen(!mobileOpen)}
                 />
-                <main className="p-4 sm:p-6 lg:p-8">
+                <main className="p-4 sm:p-6 lg:p-8 min-w-0">
                     {children}
                 </main>
             </div>

@@ -206,85 +206,97 @@ export default function HiddenProducts() {
                 </div>
             ) : (
                 <div className="bg-white rounded-2xl border border-[#EAE8E2] overflow-hidden text-right" dir="rtl">
-                    <table className="w-full text-right">
-                        <thead>
-                            <tr className="border-b border-[#EAE8E2]" style={{ backgroundColor: '#FAF9F6' }}>
-                                <th className="text-center text-xs font-semibold text-[#9A978F] px-3 py-2.5 w-14">#</th>
-                                <th className="text-right text-xs font-semibold text-[#9A978F] px-5 py-2.5">المنتج</th>
-                                <th className="text-right text-xs font-semibold text-[#9A978F] px-5 py-2.5 hidden sm:table-cell">القسم</th>
-                                <th className="text-right text-xs font-semibold text-[#9A978F] px-5 py-2.5">سعر الجملة</th>
-                                <th className="text-right text-xs font-semibold text-[#9A978F] px-5 py-2.5 hidden md:table-cell">المخزون</th>
-                                <th className="text-left text-xs font-semibold text-[#9A978F] px-5 py-2.5">الإجراءات</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {allProducts.map((product, i) => (
-                                <tr key={product.id} className="border-b border-[#FAF9F6] hover:bg-[#FAF9F6]/60 transition-colors">
-                                    <td className="px-3 py-2.5 text-center">
-                                        <span className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md font-mono" dir="ltr">
-                                            #{i + 1}
-                                        </span>
-                                    </td>
-                                    <td className="px-5 py-2.5">
-                                        <div className="flex items-center gap-2.5">
-                                            {product.image_url ? (
-                                                <img
-                                                    src={product.image_url}
-                                                    alt={product.name}
-                                                    className="w-9 h-9 rounded-lg object-cover border border-[#EAE8E2] opacity-75"
-                                                />
-                                            ) : (
-                                                <img
-                                                    src={getLogoUrl()}
-                                                    alt="logo"
-                                                    className="w-9 h-9 rounded-lg object-contain p-0.5 border border-[#EAE8E2] opacity-40 bg-[#EEF4F1]"
-                                                />
-                                            )}
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-2 flex-wrap">
-                                                    <span className="text-sm font-bold text-[#1A2D23]">{product.name}</span>
-                                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                                                        مخفي
-                                                    </span>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-right">
+                            <thead>
+                                <tr className="border-b border-[#EAE8E2]" style={{ backgroundColor: '#FAF9F6' }}>
+                                    <th className="text-center text-[11px] sm:text-xs font-semibold text-[#9A978F] px-1.5 sm:px-3 py-2.5 w-9 sm:w-14">#</th>
+                                    <th className="text-right text-[11px] sm:text-xs font-semibold text-[#9A978F] px-2 sm:px-5 py-2.5">المنتج</th>
+                                    <th className="text-right text-xs font-semibold text-[#9A978F] px-5 py-2.5 hidden sm:table-cell">القسم</th>
+                                    <th className="text-right text-[11px] sm:text-xs font-semibold text-[#9A978F] px-2 sm:px-5 py-2.5 whitespace-nowrap">سعر الجملة</th>
+                                    <th className="text-right text-xs font-semibold text-[#9A978F] px-5 py-2.5 hidden md:table-cell">المخزون</th>
+                                    <th className="text-left text-[11px] sm:text-xs font-semibold text-[#9A978F] px-2 sm:px-5 py-2.5">الإجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {allProducts.map((product, i) => (
+                                    <tr key={product.id} className="border-b border-[#FAF9F6] hover:bg-[#FAF9F6]/60 transition-colors">
+                                        <td className="px-1.5 sm:px-3 py-2.5 text-center align-middle">
+                                            <span className="text-[11px] sm:text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 sm:px-2 py-0.5 rounded-md font-mono" dir="ltr">
+                                                #{i + 1}
+                                            </span>
+                                        </td>
+                                        <td className="px-2 sm:px-5 py-2.5 align-middle">
+                                            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                                                {product.image_url ? (
+                                                    <img
+                                                        src={product.image_url}
+                                                        alt={product.name}
+                                                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover border border-[#EAE8E2] opacity-75 flex-shrink-0"
+                                                    />
+                                                ) : (
+                                                    <img
+                                                        src={getLogoUrl()}
+                                                        alt="logo"
+                                                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-contain p-0.5 border border-[#EAE8E2] opacity-40 bg-[#EEF4F1] flex-shrink-0"
+                                                    />
+                                                )}
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                                                        <span className="text-xs sm:text-sm font-bold text-[#1A2D23] break-words">{product.name}</span>
+                                                        <span className="text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                                                            مخفي
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex items-center flex-wrap gap-1 mt-1 md:hidden text-[10px] font-semibold">
+                                                        {product.category_name && (
+                                                            <span className="sm:hidden px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#7C7870]">
+                                                                {product.category_name}
+                                                            </span>
+                                                        )}
+                                                        <span className="px-1.5 py-0.5 rounded bg-[#EBF5EF] text-[#2E5A44]">
+                                                            {Number(product.stock).toLocaleString('en-US')} {product.unit}
+                                                        </span>
+                                                    </div>
                                                 </div>
                                             </div>
-                                        </div>
-                                    </td>
-                                    <td className="px-5 py-2.5 text-sm text-[#7C7870] hidden sm:table-cell">{product.category_name}</td>
-                                    <td className="px-5 py-2.5 text-sm font-bold text-[#1A2D23]">
-                                        {(Number(product.wholesale_price ?? product.price) || 0).toFixed(2)} ج
-                                    </td>
-                                    <td className="px-5 py-2.5 text-sm text-[#7C7870] hidden md:table-cell">
-                                        {Number(product.stock).toLocaleString('en-US')} {product.unit}
-                                    </td>
-                                    <td className="px-5 py-2.5 text-left">
-                                        <div className="flex items-center justify-end gap-2">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleRestore(product)}
-                                                disabled={restoreMutation.isPending}
-                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#EBF5EF] text-[#2E5A44] border border-[#ADCBBB] hover:bg-[#D5E6DC] transition-colors cursor-pointer disabled:opacity-50"
-                                                title="استعادة المنتج وإظهاره"
-                                            >
-                                                <RotateCcw className="w-3.5 h-3.5" />
-                                                <Eye className="w-3.5 h-3.5 hidden sm:inline" />
-                                                <span>استعادة</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDelete(product)}
-                                                disabled={deleteMutation.isPending}
-                                                className="p-1.5 rounded-lg hover:bg-[#FDEEEC] text-[#7C7870] hover:text-[#C0392B] transition-colors cursor-pointer disabled:opacity-50"
-                                                title="حذف نهائي (لو غير مرتبط بفواتير)"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                                        </td>
+                                        <td className="px-5 py-2.5 text-sm text-[#7C7870] hidden sm:table-cell">{product.category_name}</td>
+                                        <td className="px-2 sm:px-5 py-2.5 text-xs sm:text-sm font-bold text-[#1A2D23] whitespace-nowrap align-middle">
+                                            {(Number(product.wholesale_price ?? product.price) || 0).toFixed(2)} ج
+                                        </td>
+                                        <td className="px-5 py-2.5 text-sm text-[#7C7870] hidden md:table-cell">
+                                            {Number(product.stock).toLocaleString('en-US')} {product.unit}
+                                        </td>
+                                        <td className="px-2 sm:px-5 py-2.5 text-left align-middle">
+                                            <div className="flex items-center justify-end gap-1 sm:gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRestore(product)}
+                                                    disabled={restoreMutation.isPending}
+                                                    className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-bold bg-[#EBF5EF] text-[#2E5A44] border border-[#ADCBBB] hover:bg-[#D5E6DC] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                                    title="استعادة المنتج وإظهاره"
+                                                >
+                                                    <RotateCcw className="w-3.5 h-3.5" />
+                                                    <Eye className="w-3.5 h-3.5 hidden sm:inline" />
+                                                    <span>استعادة</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDelete(product)}
+                                                    disabled={deleteMutation.isPending}
+                                                    className="p-1.5 rounded-lg hover:bg-[#FDEEEC] text-[#7C7870] hover:text-[#C0392B] transition-colors cursor-pointer disabled:opacity-50"
+                                                    title="حذف نهائي (لو غير مرتبط بفواتير)"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             )}
 
