@@ -1,7 +1,15 @@
-import { X, Printer, Package, RotateCcw, Tag, Pencil } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { X, Printer, Package, RotateCcw, Tag, Pencil, Check, CalendarClock } from 'lucide-react'
 import { usePage } from '@inertiajs/react'
 import { printHtmlWithQz, resolvePrintTarget } from '../../../shared/services/qzTray'
-import { isAdmin } from '../../../shared/services/api'
+import api, { isAdmin } from '../../../shared/services/api'
+
+function getNowLocalDateTime() {
+    const d = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 
 // Helper: safely parse a number from a possibly formatted string like "3,025.00 ج.م"
 function safeParseNumber(val) {
@@ -62,9 +70,42 @@ export async function silentPrint(htmlOrBuilder, settings = {}) {
     }
 }
 
-export default function OrderDetailsModal({ order, onClose, onDiscount, onEditOrder, onFullReturn }) {
+export default function OrderDetailsModal({ order: initialOrder, onClose, onDiscount, onEditOrder, onFullReturn }) {
     const { appSettings, auth } = usePage().props || {}
     const userIsAdmin = auth?.user?.role ? auth.user.role === 'admin' : isAdmin()
+    const queryClient = useQueryClient()
+    const [order, setOrder] = useState(initialOrder)
+    const [isEditingDate, setIsEditingDate] = useState(false)
+    const [dateInput, setDateInput] = useState(initialOrder?.created_at_input || getNowLocalDateTime())
+    const [dateError, setDateError] = useState('')
+
+    useEffect(() => {
+        setOrder(initialOrder)
+        setDateInput(initialOrder?.created_at_input || getNowLocalDateTime())
+        setIsEditingDate(false)
+        setDateError('')
+    }, [initialOrder])
+
+    const updateDateMutation = useMutation({
+        mutationFn: async (newCreatedAt) => {
+            const res = await api.put(`/orders/${order.raw_id}`, { created_at: newCreatedAt })
+            return res.data
+        },
+        onSuccess: (data) => {
+            if (data?.order) {
+                setOrder(data.order)
+                setDateInput(data.order.created_at_input || dateInput)
+            }
+            setIsEditingDate(false)
+            setDateError('')
+            queryClient.invalidateQueries({ queryKey: ['orders'] })
+            queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+        },
+        onError: (err) => {
+            setDateError(err.response?.data?.message || 'حدث خطأ أثناء تحديث تاريخ الفاتورة')
+        }
+    })
+
     const handlePrint = () => {
         silentPrint((s) => buildPrintHTML(order, s), appSettings)
     }
@@ -117,7 +158,60 @@ export default function OrderDetailsModal({ order, onClose, onDiscount, onEditOr
                                     </tr>
                                     <tr>
                                         <th className="bg-[#f5f5f5] p-2 border border-black font-bold">التاريخ</th>
-                                        <td className="p-2 border border-black font-bold">{order.date}</td>
+                                        <td className="p-2 border border-black font-bold">
+                                            {isEditingDate ? (
+                                                <div className="no-print space-y-1.5">
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <input
+                                                            type="datetime-local"
+                                                            value={dateInput}
+                                                            onChange={(e) => setDateInput(e.target.value)}
+                                                            className="px-2 py-1 rounded border border-[#2E5A44] text-xs font-semibold bg-white"
+                                                            dir="ltr"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => dateInput && updateDateMutation.mutate(dateInput)}
+                                                            disabled={updateDateMutation.isPending || !dateInput}
+                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#2E5A44] text-white text-[11px] font-bold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                                                        >
+                                                            <Check className="w-3 h-3" />
+                                                            حفظ
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setIsEditingDate(false)
+                                                                setDateInput(order.created_at_input || getNowLocalDateTime())
+                                                                setDateError('')
+                                                            }}
+                                                            className="px-2 py-1 rounded bg-[#EAE8E2] text-[#5C5950] text-[11px] font-bold hover:bg-[#D6D4CE] cursor-pointer"
+                                                        >
+                                                            إلغاء
+                                                        </button>
+                                                    </div>
+                                                    {dateError && <p className="text-[11px] text-[#C0392B] font-semibold">{dateError}</p>}
+                                                </div>
+                                            ) : (
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span>{order.date}</span>
+                                                    {order.raw_id && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setDateInput(order.created_at_input || getNowLocalDateTime())
+                                                                setIsEditingDate(true)
+                                                            }}
+                                                            className="no-print inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EEF4F1] text-[#2E5A44] hover:bg-[#D5E6DC] text-[10px] font-bold transition-colors cursor-pointer"
+                                                            title="تعديل تاريخ ووقت الفاتورة"
+                                                        >
+                                                            <CalendarClock className="w-3 h-3" />
+                                                            تعديل
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </td>
                                     </tr>
                                 </tbody>
                             </table>

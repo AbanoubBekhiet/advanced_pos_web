@@ -11,6 +11,7 @@ class CustomerTransaction extends Model
         'order_id',
         'amount',       // positive = debt added, negative = payment received
         'description',
+        'created_at',
     ];
 
     public function user()

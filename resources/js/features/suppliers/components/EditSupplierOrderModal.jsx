@@ -1,8 +1,14 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { X, Plus, Minus, Check, AlertCircle } from 'lucide-react'
+import { X, Plus, Minus, Check, AlertCircle, CalendarClock } from 'lucide-react'
 import ProductSearchSelect from '../../../shared/components/ProductSearchSelect'
 import api from '../../../shared/services/api'
+
+function getNowLocalDateTime() {
+    const d = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 
 const INPUT_CLS = 'w-full px-3.5 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium'
 const INPUT_STYLE = { backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }
@@ -14,6 +20,8 @@ export default function EditSupplierOrderModal({ order, suppliers = [], onClose,
     const [supplierId, setSupplierId] = useState(String(order.supplier_id || ''))
     const [paymentType, setPaymentType] = useState(order.payment_type_raw === 'credit' ? 'credit' : 'cash')
     const [notes, setNotes] = useState(order.notes || '')
+    const [createdAt, setCreatedAt] = useState(order.created_at_input || getNowLocalDateTime())
+    const [isDateModified, setIsDateModified] = useState(false)
     const [items, setItems] = useState(() =>
         (order.products || []).map(p => ({
             product_id: String(p.id),
@@ -83,6 +91,7 @@ export default function EditSupplierOrderModal({ order, suppliers = [], onClose,
             supplier_id: parseInt(supplierId),
             payment_type: paymentType,
             notes,
+            created_at: isDateModified && createdAt ? createdAt : undefined,
             items: validItems,
         })
     }
@@ -213,6 +222,40 @@ export default function EditSupplierOrderModal({ order, suppliers = [], onClose,
                                 }`}
                             >
                                 📋 آجل (على حساب المورد)
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Invoice Date/Time */}
+                    <div>
+                        <label className={LABEL_CLS} style={LABEL_STYLE}>
+                            <span className="inline-flex items-center gap-1.5">
+                                <CalendarClock className="w-3.5 h-3.5 text-[#2E5A44]" />
+                                تاريخ ووقت الفاتورة
+                            </span>
+                        </label>
+                        <div className="flex items-center gap-2">
+                            <input
+                                type="datetime-local"
+                                value={createdAt}
+                                onChange={(e) => {
+                                    setCreatedAt(e.target.value)
+                                    setIsDateModified(true)
+                                }}
+                                className={INPUT_CLS}
+                                style={INPUT_STYLE}
+                                dir="ltr"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setCreatedAt(getNowLocalDateTime())
+                                    setIsDateModified(true)
+                                }}
+                                className="px-3 py-2 rounded-xl border border-[#E2E0DA] bg-[#FAF9F6] hover:bg-[#EAE8E2] text-xs font-bold text-[#5C5950] transition-colors whitespace-nowrap"
+                                title="تعيين للوقت الحالي"
+                            >
+                                الآن
                             </button>
                         </div>
                     </div>

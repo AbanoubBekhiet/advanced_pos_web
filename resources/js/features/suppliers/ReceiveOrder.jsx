@@ -3,9 +3,15 @@ import ProductSearchSelect from '../../shared/components/ProductSearchSelect'
 import { useState, useRef, useEffect } from 'react'
 import { router } from '@inertiajs/react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Plus, Trash2, Search, X, ShoppingCart, User, Phone, MapPin, Package, CheckCircle, AlertCircle } from 'lucide-react'
+import { ArrowRight, Plus, Trash2, Search, X, ShoppingCart, User, Phone, MapPin, Package, CheckCircle, AlertCircle, CalendarClock } from 'lucide-react'
 import AppLayout from '../../shared/layouts/AppLayout'
 import api from '../../shared/services/api'
+
+function getNowLocalDateTime() {
+    const d = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 
 export default function ReceiveOrder({
     suppliers: initialSuppliers = [],
@@ -58,6 +64,8 @@ export default function ReceiveOrder({
     const [items, setItems] = useState([{ product_id: '', quantity: 1, price: '' }])
     const [notes, setNotes] = useState('')
     const [paymentType, setPaymentType] = useState('cash')
+    const [createdAt, setCreatedAt] = useState(() => getNowLocalDateTime())
+    const [isDateModified, setIsDateModified] = useState(false)
     const [successMessage, setSuccessMessage] = useState('')
     const [errorMessage, setErrorMessage] = useState('')
 
@@ -88,6 +96,8 @@ export default function ReceiveOrder({
         setItems([{ product_id: '', quantity: 1, price: '' }])
         setNotes('')
         setPaymentType('cash')
+        setCreatedAt(getNowLocalDateTime())
+        setIsDateModified(false)
         setErrorMessage('')
     }
 
@@ -131,7 +141,8 @@ export default function ReceiveOrder({
         receiveMutation.mutate({
             items: validItems,
             notes,
-            payment_type: paymentType
+            payment_type: paymentType,
+            created_at: isDateModified && createdAt ? createdAt : undefined,
         })
     }
 
@@ -370,6 +381,36 @@ export default function ReceiveOrder({
                                     >
                                         <span className="text-sm font-bold">آجل (دين للمورد)</span>
                                         <span className="text-[11px] text-[#7C7870] mt-1">تضاف لقائمة مستحقات المورد</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-bold text-[#5C5950] mb-1.5 flex items-center gap-1.5">
+                                    <CalendarClock className="w-3.5 h-3.5 text-[#2E5A44]" />
+                                    تاريخ ووقت الفاتورة
+                                </label>
+                                <div className="flex items-center gap-2">
+                                    <input
+                                        type="datetime-local"
+                                        value={createdAt}
+                                        onChange={(e) => {
+                                            setCreatedAt(e.target.value)
+                                            setIsDateModified(true)
+                                        }}
+                                        className="flex-1 h-11 px-3 rounded-xl border border-[#D6D4CE] bg-white text-xs sm:text-sm font-bold text-[#1A2D23] focus:outline-none focus:border-[#2E5A44]"
+                                        dir="ltr"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setCreatedAt(getNowLocalDateTime())
+                                            setIsDateModified(false)
+                                        }}
+                                        className="h-11 px-3 rounded-xl border border-[#D6D4CE] bg-[#FAF9F6] hover:bg-[#EAE8E2] text-xs font-bold text-[#5C5950] transition-colors whitespace-nowrap"
+                                        title="استخدام الوقت الحالي"
+                                    >
+                                        الآن
                                     </button>
                                 </div>
                             </div>

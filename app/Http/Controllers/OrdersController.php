@@ -327,6 +327,7 @@ class OrdersController extends Controller
             'payment_type'     => $order->payment_type ?? 'كاش',
             'paid_amount'      => floatval($order->paid_amount ?? 0),
             'date'             => $order->created_at ? $order->created_at->locale('ar')->translatedFormat('j F Y g:i a') : '—',
+            'created_at_input' => $order->created_at ? $order->created_at->format('Y-m-d\TH:i') : null,
             'previous_balance' => floatval($order->previous_balance ?? 0),
             'credit_used'      => floatval($order->credit_used ?? 0),
             'notes'            => $order->notes ?? '',
@@ -787,19 +788,44 @@ class OrdersController extends Controller
     public function apiUpdate(Request $request, $id)
     {
         $request->validate([
-            'status' => 'required|in:pending,confirmed,processing,shipped,delivered,completed,cancelled',
+            'status'     => 'sometimes|required|in:pending,confirmed,processing,shipped,delivered,completed,cancelled',
+            'created_at' => 'sometimes|nullable|date',
         ]);
 
+        if (!$request->has('status') && !$request->filled('created_at')) {
+            return response()->json(['success' => false, 'message' => 'لا توجد بيانات للتحديث'], 422);
+        }
+
         $order = Order::findOrFail($id);
+        DB::beginTransaction();
         try {
-            $order->update(['status' => $request->status]);
+            $updateFields = [];
+            if ($request->has('status')) {
+                $updateFields['status'] = $request->status;
+            }
+            if ($request->filled('created_at')) {
+                $newDate = \Carbon\Carbon::parse($request->created_at);
+                $updateFields['created_at'] = $newDate;
+                DB::table('products_orders')
+                    ->where('order_id', $order->id)
+                    ->update(['created_at' => $newDate]);
+                CustomerTransaction::where('order_id', $order->id)
+                    ->update(['created_at' => $newDate]);
+            }
+
+            if (!empty($updateFields)) {
+                $order->update($updateFields);
+            }
+
+            DB::commit();
             $order->load(['user.profile', 'products', 'returns']);
             return response()->json([
                 'success' => true,
-                'message' => 'تم تحديث حالة الطلب بنجاح!',
+                'message' => 'تم تحديث الطلب بنجاح!',
                 'order'   => $this->formatOrder($order, true),
             ]);
         } catch (\Exception $e) {
+            DB::rollBack();
             return response()->json(['success' => false, 'message' => 'حدث خطأ أثناء تحديث الطلب.'], 500);
         }
     }

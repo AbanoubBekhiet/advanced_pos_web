@@ -1,6 +1,12 @@
 import { useState, useRef, useEffect } from 'react'
 import CartItem from './CartItem'
-import { ShoppingBag, Trash2, User, Pause, Search, X, ChevronDown, AlertCircle, CheckCircle, Eye, EyeOff, CreditCard, Banknote, RefreshCw, RotateCcw } from 'lucide-react'
+import { ShoppingBag, Trash2, User, Pause, Search, X, ChevronDown, AlertCircle, CheckCircle, Eye, EyeOff, CreditCard, Banknote, RefreshCw, RotateCcw, CalendarClock } from 'lucide-react'
+
+function getNowLocalDateTime() {
+    const d = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 
 export default function Cart({
     items,
@@ -19,6 +25,10 @@ export default function Cart({
     isSaving = false,
     isLoadingCart = false,
     editingOrder = null,
+    orderDateValue = '',
+    isOrderDateCustom = false,
+    onOrderDateChange,
+    onResetOrderDate,
     onFullReturnPrompt,
     defaultPaymentType = 'آجل',
     allowShowProfit = false,
@@ -161,7 +171,7 @@ export default function Cart({
 
                 {/* Payment toggle + input — shown when cart has items */}
                 {items.length > 0 && (
-                    <div className="flex-1 flex items-center gap-1.5 min-w-0">
+                    <div className="flex-1 flex items-center flex-wrap gap-1.5 min-w-0">
                         {/* كاش / آجل toggle */}
                         <button
                             onClick={() => setPaymentType('كاش')}
@@ -188,17 +198,49 @@ export default function Cart({
 
                         {/* Paid amount input (آجل only) */}
                         {paymentType === 'آجل' && (
-                            <div className="flex items-center gap-1 flex-1 min-w-0">
+                            <div className="flex items-center gap-1 flex-shrink-0">
                                 <input
                                     type="number"
                                     step="0.01" min="0" max={total}
                                     value={paidAmount}
                                     onChange={e => setPaidAmount(e.target.value)}
-                                    placeholder="مدفوع..."
-                                    className="w-0 flex-1 px-2 py-1 border border-[#F5C2C0] rounded text-[11px] focus:outline-none focus:border-[#C0392B] text-right bg-[#FFF8F7] min-w-0"
+                                    placeholder="مدفوع"
+                                    className="w-16 sm:w-20 px-1.5 py-1 border border-[#F5C2C0] rounded text-[11px] focus:outline-none focus:border-[#C0392B] text-right bg-[#FFF8F7]"
                                 />
                                 <span className="text-[10px] text-[#9A978F] font-bold whitespace-nowrap">ج.م</span>
                             </div>
+                        )}
+
+                        {/* Invoice Date/Time Override */}
+                        {isOrderDateCustom ? (
+                            <div className="flex items-center gap-1 flex-shrink-0">
+                                <input
+                                    type="datetime-local"
+                                    value={orderDateValue}
+                                    onChange={(e) => onOrderDateChange?.(e.target.value)}
+                                    className="w-[140px] sm:w-[152px] px-1.5 py-1 rounded-lg border border-[#ADCBBB] bg-white text-[10px] font-semibold text-[#1A2D23] focus:outline-none focus:border-[#2E5A44]"
+                                    dir="ltr"
+                                    title="تاريخ ووقت الفاتورة"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => onResetOrderDate?.()}
+                                    className="p-1 rounded-lg bg-[#EAE8E2] hover:bg-[#D6D4CE] text-[#5C5950] transition-colors cursor-pointer"
+                                    title="العودة للوقت الحالي التلقائي"
+                                >
+                                    <X className="w-3 h-3" />
+                                </button>
+                            </div>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => onOrderDateChange?.(getNowLocalDateTime())}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FAF9F6] border border-[#E2E0DA] hover:border-[#2E5A44] text-[10px] font-bold text-[#5C5950] hover:text-[#2E5A44] transition-colors cursor-pointer whitespace-nowrap flex-shrink-0"
+                                title="تحديد تاريخ ووقت مخصص للفاتورة"
+                            >
+                                <CalendarClock className="w-3 h-3 text-[#2E5A44]" />
+                                <span>الوقت</span>
+                            </button>
                         )}
                     </div>
                 )}

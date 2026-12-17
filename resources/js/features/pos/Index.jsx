@@ -16,6 +16,16 @@ const PRICE_TIERS = [
     { key: 'retail', label: 'تجزئة' },
 ]
 
+function toDateTimeLocalValue(value) {
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+        return value
+    }
+    const d = value ? new Date(value) : new Date()
+    if (Number.isNaN(d.getTime())) return ''
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 export default function POSIndex({ 
     products: initialProducts, 
     categories: initialCategories, 
@@ -78,6 +88,8 @@ export default function POSIndex({
         }
         return null
     })
+    const [customOrderDate, setCustomOrderDate] = useState('')
+    const [isOrderDateDirty, setIsOrderDateDirty] = useState(false)
 
     // Active cart state (persisted in database carts table)
     const [cart, setCart] = useState(() => (Array.isArray(initialActiveCart) ? initialActiveCart : []))
@@ -505,6 +517,8 @@ export default function POSIndex({
             setEditingOrder(null)
             setEditingOrderId(null)
             setEditingOrderCreatedAt(null)
+            setCustomOrderDate('')
+            setIsOrderDateDirty(false)
             hadItemsRef.current = false
             setNotice({ type: 'success', text: data.message || 'تم إتمام الطلب بنجاح!' })
             queryClient.invalidateQueries({ queryKey: ['pos-meta'] })
@@ -768,6 +782,8 @@ export default function POSIndex({
         setCart([])
         setSelectedCustomer(defaultCustomerRef.current)
         setPriceTier(defaultPriceTier)
+        setCustomOrderDate('')
+        setIsOrderDateDirty(false)
         lastSyncedPayloadRef.current = JSON.stringify({ customerId: null, items: [] })
         api.post('/pos/clear-cart').catch(err => {
             console.error('Failed to clear POS cart in database:', err)
@@ -887,6 +903,7 @@ export default function POSIndex({
             paid_amount: paymentType === 'آجل' ? paidAmount : parseFloat(total.toFixed(2)),
             original_order_id: editingOrderId || undefined,
             original_created_at: editingOrderCreatedAt || undefined,
+            created_at: isOrderDateDirty && customOrderDate ? customOrderDate : undefined,
         })
     }
 
@@ -1222,6 +1239,24 @@ export default function POSIndex({
                             isSaving={isSaving}
                             isLoadingCart={!isCartLoaded}
                             editingOrder={editingOrder}
+                            orderDateValue={isOrderDateDirty ? customOrderDate : (editingOrderCreatedAt ? toDateTimeLocalValue(editingOrderCreatedAt) : '')}
+                            isOrderDateCustom={isOrderDateDirty || Boolean(editingOrderCreatedAt)}
+                            onOrderDateChange={(val) => {
+                                if (!val) {
+                                    setCustomOrderDate('')
+                                    setIsOrderDateDirty(false)
+                                } else {
+                                    setCustomOrderDate(val)
+                                    setIsOrderDateDirty(true)
+                                }
+                            }}
+                            onResetOrderDate={() => {
+                                setCustomOrderDate('')
+                                setIsOrderDateDirty(false)
+                                if (editingOrderCreatedAt) {
+                                    setEditingOrderCreatedAt(null)
+                                }
+                            }}
                             onFullReturnPrompt={() => setShowFullReturnModal(true)}
                             defaultPaymentType={appSettings?.pos_default_payment_type || 'آجل'}
                             allowShowProfit={userIsAdmin && Boolean(appSettings?.pos_show_profit)}

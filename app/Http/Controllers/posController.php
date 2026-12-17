@@ -316,6 +316,8 @@ class posController extends Controller
             'total_price' => 'required|numeric|min:0',
             'payment_type' => 'required|in:كاش,آجل',
             'paid_amount' => 'nullable|numeric|min:0',
+            'created_at'  => 'nullable|date',
+            'original_created_at' => 'nullable|date',
         ]);
 
         $paidAmount = floatval($request->paid_amount ?? 0);
@@ -371,11 +373,17 @@ class posController extends Controller
                 $order->id = intval($request->original_order_id);
             }
 
-            if ($request->filled('original_created_at')) {
+            $effectiveCreatedAt = now();
+            if ($request->filled('created_at')) {
                 try {
-                    $order->created_at = \Carbon\Carbon::parse($request->original_created_at);
+                    $effectiveCreatedAt = \Carbon\Carbon::parse($request->created_at);
+                } catch (\Exception $e) {}
+            } elseif ($request->filled('original_created_at')) {
+                try {
+                    $effectiveCreatedAt = \Carbon\Carbon::parse($request->original_created_at);
                 } catch (\Exception $e) {}
             }
+            $order->created_at = $effectiveCreatedAt;
 
             $order->save();
 
@@ -392,7 +400,7 @@ class posController extends Controller
                     'quantity'    => $item['quantity'],
                     'price'       => $item['price'],
                     'total_price' => $item['price'] * $item['quantity'],
-                    'created_at'  => now(),
+                    'created_at'  => $effectiveCreatedAt,
                     'updated_at'  => now(),
                 ]);
 
@@ -427,6 +435,7 @@ class posController extends Controller
                         'order_id'    => $order->id,
                         'amount'      => $creditUsed, // Positive debit because we are using/reducing their credit (which was negative)
                         'description' => 'استهلاك رصيد دائن سابق - طلب ' . $orderLabel,
+                        'created_at'  => $effectiveCreatedAt,
                     ]);
                 }
             } else {
@@ -436,6 +445,7 @@ class posController extends Controller
                     'order_id'    => $order->id,
                     'amount'      => $totalPrice,
                     'description' => 'فاتورة آجل - طلب ' . $orderLabel,
+                    'created_at'  => $effectiveCreatedAt,
                 ]);
 
                 if ($paidAmount > 0) {
@@ -444,6 +454,7 @@ class posController extends Controller
                         'order_id'    => $order->id,
                         'amount'      => -$paidAmount,
                         'description' => 'دفعة جزئية عند الشراء - طلب ' . $orderLabel,
+                        'created_at'  => $effectiveCreatedAt,
                     ]);
                 }
             }
@@ -456,7 +467,7 @@ class posController extends Controller
                 'customer_name'     => $customer->name,
                 'customer_address'  => $customer->profile?->address ?? '',
                 'customer_phone'    => $customer->profile?->phone_number ?? '',
-                'date'              => now()->locale('ar')->translatedFormat('j F Y g:i a'),
+                'date'              => $effectiveCreatedAt->copy()->locale('ar')->translatedFormat('j F Y g:i a'),
                 'items'             => $receiptItems,
                 'total_price'       => $totalPrice,
                 'discount'          => floatval($order->discount ?? 0),
@@ -687,6 +698,8 @@ class posController extends Controller
             'total_price' => 'required|numeric|min:0',
             'payment_type' => 'required|in:كاش,آجل',
             'paid_amount' => 'nullable|numeric|min:0',
+            'created_at'  => 'nullable|date',
+            'original_created_at' => 'nullable|date',
         ]);
 
         $paidAmount = floatval($request->paid_amount ?? 0);
@@ -744,11 +757,17 @@ class posController extends Controller
                 $order->id = intval($request->original_order_id);
             }
 
-            if ($request->filled('original_created_at')) {
+            $effectiveCreatedAt = now();
+            if ($request->filled('created_at')) {
                 try {
-                    $order->created_at = \Carbon\Carbon::parse($request->original_created_at);
+                    $effectiveCreatedAt = \Carbon\Carbon::parse($request->created_at);
+                } catch (\Exception $e) {}
+            } elseif ($request->filled('original_created_at')) {
+                try {
+                    $effectiveCreatedAt = \Carbon\Carbon::parse($request->original_created_at);
                 } catch (\Exception $e) {}
             }
+            $order->created_at = $effectiveCreatedAt;
 
             $order->save();
 
@@ -763,7 +782,7 @@ class posController extends Controller
                     'quantity'    => $item['quantity'],
                     'price'       => $item['price'],
                     'total_price' => $item['price'] * $item['quantity'],
-                    'created_at'  => now(),
+                    'created_at'  => $effectiveCreatedAt,
                     'updated_at'  => now(),
                 ]);
 
@@ -792,6 +811,7 @@ class posController extends Controller
                     'order_id'    => $order->id,
                     'amount'      => $totalPrice,
                     'description' => 'فاتورة آجل - طلب ' . $orderLabel,
+                    'created_at'  => $effectiveCreatedAt,
                 ]);
 
                 if ($paidAmount > 0) {
@@ -800,6 +820,7 @@ class posController extends Controller
                         'order_id'    => $order->id,
                         'amount'      => -$paidAmount,
                         'description' => 'دفعة جزئية عند الشراء - طلب ' . $orderLabel,
+                        'created_at'  => $effectiveCreatedAt,
                     ]);
                 }
             }
@@ -811,7 +832,7 @@ class posController extends Controller
                 'customer_name'     => $customer->name,
                 'customer_address'  => $customer->profile?->address ?? '',
                 'customer_phone'    => $customer->profile?->phone_number ?? '',
-                'date'              => now()->locale('ar')->translatedFormat('j F Y g:i a'),
+                'date'              => $effectiveCreatedAt->copy()->locale('ar')->translatedFormat('j F Y g:i a'),
                 'items'             => $receiptItems,
                 'total_price'       => $totalPrice,
                 'discount'          => floatval($order->discount ?? 0),

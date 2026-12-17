@@ -12,6 +12,7 @@ class ReceivedOrderItem extends Model
         'quantity',
         'price',
         'total_price',
+        'created_at',
     ];
 
     public function product()

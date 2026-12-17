@@ -1,3 +1,4 @@
+import { useState, useMemo } from 'react'
 import {
     LayoutDashboard,
     Package,
@@ -9,20 +10,28 @@ import {
     Truck,
     BarChart3,
     Plus,
-    HelpCircle,
     LogOut,
     Settings,
     Wallet,
     Building2,
     ShieldCheck,
-    Store,
     Tag,
     Bell,
     MapPin,
     EyeOff,
     SlidersHorizontal,
+    Search,
+    X,
 } from 'lucide-react'
-import api, { clearAuthToken, getUserRole, isAdmin } from '../services/api'
+import api, { clearAuthToken, isAdmin } from '../services/api'
+
+const normalizeArabic = (str = '') =>
+    str
+        .toLowerCase()
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي')
+        .trim()
 
 const navItems = [
     { name: 'لوحة التحكم',   icon: LayoutDashboard, href: '/' },
@@ -47,6 +56,17 @@ const navItems = [
 
 export default function Sidebar({ collapsed, onToggle }) {
     const url = typeof window !== 'undefined' ? window.location.pathname : '/'
+    const [searchQuery, setSearchQuery] = useState('')
+
+    const visibleNavItems = useMemo(() => {
+        const accessible = navItems.filter(item => !item.adminOnly || isAdmin())
+        const q = normalizeArabic(searchQuery)
+        if (!q) return accessible
+        return accessible.filter(item =>
+            normalizeArabic(item.name).includes(q) ||
+            item.href.toLowerCase().includes(q)
+        )
+    }, [searchQuery])
 
     const isActive = (href) => {
         if (href === '/') return url === '/'
@@ -91,9 +111,43 @@ export default function Sidebar({ collapsed, onToggle }) {
                 )}
             </div>
 
+            {/* Sidebar Search */}
+            {!collapsed && (
+                <div className="px-3 pt-3 pb-1">
+                    <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-[#9A978F] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' && searchQuery.trim() && visibleNavItems.length > 0) {
+                                    e.preventDefault()
+                                    window.location.href = visibleNavItems[0].href
+                                } else if (e.key === 'Escape' && searchQuery) {
+                                    setSearchQuery('')
+                                }
+                            }}
+                            placeholder="ابحث في القوائم..."
+                            className="w-full pr-8 pl-7 py-2 rounded-xl text-xs font-medium bg-white border border-[#E2E0DA] text-[#1A2D23] placeholder-[#9A978F] focus:outline-none focus:border-[#2E5A44] transition-colors text-right"
+                        />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchQuery('')}
+                                className="absolute left-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-[#9A978F] hover:text-[#1A2D23] transition-colors"
+                                title="مسح البحث"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )}
+
             {/* Navigation */}
-            <nav className="flex-1 py-4 px-3 space-y-0.5 overflow-y-auto">
-                {navItems.filter(item => !item.adminOnly || isAdmin()).map((item) => {
+            <nav className="flex-1 py-3 px-3 space-y-0.5 overflow-y-auto">
+                {visibleNavItems.map((item) => {
                     const active = isActive(item.href)
                     return (
                         <a
@@ -124,6 +178,11 @@ export default function Sidebar({ collapsed, onToggle }) {
                         </a>
                     )
                 })}
+                {!collapsed && visibleNavItems.length === 0 && (
+                    <div className="py-6 px-3 text-center text-xs text-[#9A978F]">
+                        لا توجد قوائم مطابقة
+                    </div>
+                )}
             </nav>
 
             {/* Bottom Section */}
