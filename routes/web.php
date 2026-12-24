@@ -53,6 +53,7 @@ Route::get('/suppliers/{supplier}/account', fn ($supplier) => Inertia::render('s
 Route::get('/suppliers/{supplier}/orders', fn ($supplier) => Inertia::render('suppliers/SupplierOrders', ['supplier' => $supplier]))->name('suppliers.orders');
 
 Route::get('/settings', [SettingsController::class, 'index'])->name('settings');
+Route::get('/shortcuts', fn () => Inertia::render('shortcuts/Index'))->name('shortcuts');
 Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
 Route::get('/profile', fn () => Inertia::render('profile/Index'))->name('profile');
 Route::get('/statistics', fn () => Inertia::render('statistics/Index'))->name('statistics');

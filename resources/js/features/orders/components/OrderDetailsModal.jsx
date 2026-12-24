@@ -432,9 +432,10 @@ export function buildPrintHTML(order, appSettings = {}) {
     const discount = safeParseNumber(order.discount || 0);
     const net_total = safeParseNumber(order.net_total || order.total_price || 0);
     const paymentType = order.payment_type || '';
-    const paidAmount = safeParseNumber(order.paid_amount || 0);
-    const previousBalance = parseFloat(order.previous_balance || 0);
-    const creditUsed = parseFloat(order.credit_used || 0);
+    const isDraft = Boolean(order.is_draft) || paymentType === 'مسودة' || id === 'مسودة';
+    const paidAmount = isDraft ? 0 : safeParseNumber(order.paid_amount || 0);
+    const previousBalance = isDraft ? 0 : parseFloat(order.previous_balance || 0);
+    const creditUsed = isDraft ? 0 : parseFloat(order.credit_used || 0);
     const finalBalance = previousBalance + net_total - paidAmount;
 
     const logoHtml = `<img src="${receipt_logo_url || '/logo.jpeg'}" alt="logo" />`;
@@ -464,7 +465,7 @@ export function buildPrintHTML(order, appSettings = {}) {
             : '@page { size: A4; margin: 12mm; }';
 
     let balanceHtml = '';
-    if (previousBalance !== 0 || creditUsed > 0) {
+    if (!isDraft && (previousBalance !== 0 || creditUsed > 0)) {
         let prevBalanceText = '';
         if (previousBalance > 0) {
             prevBalanceText = `<span style="font-weight:bold;color:#C0392B">${previousBalance.toFixed(2)} ج.م (دين على العميل)</span>`;
@@ -498,11 +499,19 @@ export function buildPrintHTML(order, appSettings = {}) {
         finalBalanceText = `<span>0.00 ج.م</span>`;
     }
 
-    const finalBalanceHtml = `
+    const finalBalanceHtml = isDraft ? '' : `
     <div style="margin-top:8px;padding-top:6px;border-top:1px dashed #ccc;font-size:14px;font-weight:bold;display:flex;justify-content:space-between">
         <span>رصيد الحساب بعد الطلب</span>
         ${finalBalanceText}
     </div>`;
+
+    const draftBadgeThermal = isDraft
+        ? `<div style="margin:4px 0 6px;padding:3px 6px;border:1.5px solid #000;background:#f2f2f2;text-align:center;font-size:11px;font-weight:900;">فاتورة مسودة — غير مسجلة</div>`
+        : '';
+
+    const draftBadgePage = isDraft
+        ? `<div style="margin-bottom:8px;padding:5px 10px;border:1.5px solid #222;background:#f5f5f5;border-radius:4px;text-align:center;font-size:14px;font-weight:900;color:#111;">فاتورة مسودة — غير مسجلة</div>`
+        : '';
 
     if (isThermal) {
         return `<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>فاتورة طباعة</title><base href="${window.location.origin}/" />
@@ -533,7 +542,9 @@ export function buildPrintHTML(order, appSettings = {}) {
             <h1>${receipt_name || 'فاتورة طلب'}</h1>
             ${phone1 || phone2 ? `<div class="thermal-phones">📞 ${[phone1, phone2].filter(Boolean).join(' | ')}</div>` : ''}
         </div>
+        ${draftBadgeThermal}
         <table class="customer-box">
+            ${isDraft ? `<tr><th>رقم الفاتورة</th><td>مسودة (غير مسجلة)</td></tr>` : ''}
             <tr><th>العميل</th><td>${customer}</td></tr>
             ${customerPhone ? `<tr><th>التليفون</th><td dir="ltr">${customerPhone}</td></tr>` : ''}
             ${address && address !== '—' ? `<tr><th>العنوان</th><td>${address}</td></tr>` : ''}
@@ -552,11 +563,11 @@ export function buildPrintHTML(order, appSettings = {}) {
         </table>
         <div class="unit-count">إجمالي الوحدات: <strong>${totalUnits}</strong></div>
         <div class="totals">
-            <div style="font-weight:bold;"><span>الإجمالي</span><span>${total.toFixed(2)} ج.م</span></div>
+            ${isDraft && discount <= 0 ? '' : `<div style="font-weight:bold;"><span>الإجمالي</span><span>${total.toFixed(2)} ج.م</span></div>`}
             ${discount > 0 ? `<div><span>الخصم</span><span>- ${discount.toFixed(2)} ج.م</span></div>` : ''}
-            <div class="net"><span>صافي الطلب</span><span>${net_total.toFixed(2)} ج.م</span></div>
+            <div class="net"><span>${isDraft ? 'الإجمالي' : 'صافي الطلب'}</span><span>${net_total.toFixed(2)} ج.م</span></div>
             ${balanceHtml}
-            <div style="margin-top:4px;"><span>المبلغ المدفوع</span><span style="font-weight:bold;">${paidAmount.toFixed(2)} ج.م</span></div>
+            ${isDraft ? '' : `<div style="margin-top:4px;"><span>المبلغ المدفوع</span><span style="font-weight:bold;">${paidAmount.toFixed(2)} ج.م</span></div>`}
             ${finalBalanceHtml}
         </div>
         <div class="footer-note">شكراً لتعاملكم معنا</div>
@@ -624,10 +635,15 @@ export function buildPrintHTML(order, appSettings = {}) {
         .footer { display:none; }
     </style>
     </head><body>
+    ${draftBadgePage}
     <div class="print-header" style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px; padding-bottom:8px; border-bottom:2px solid #222;">
         <div class="header-right" style="flex:1; text-align:right;">
             <h1 style="font-size:24px; margin-top:0px; margin-bottom:10px;">${receipt_name || 'فاتورة طلب'}</h1>
             <table style="width:100%; border-collapse:collapse; border: 1.5px solid #000; font-size:12px;">
+                ${isDraft ? `<tr>
+                    <th style="background:#f5f5f5; padding:4px; border:1px solid #000; text-align:right; font-weight:bold; width:25%;">رقم الفاتورة</th>
+                    <td style="padding:4px; border:1px solid #000; font-weight:bold; text-align:right;">مسودة (غير مسجلة)</td>
+                </tr>` : ''}
                 <tr>
                     <th style="background:#f5f5f5; padding:4px; border:1px solid #000; text-align:right; font-weight:bold; width:25%;">العميل</th>
                     <td style="padding:4px; border:1px solid #000; font-weight:bold; text-align:right;">${customer}</td>
@@ -664,11 +680,11 @@ export function buildPrintHTML(order, appSettings = {}) {
     </table>
     <div class="unit-count">إجمالي الوحدات: <strong>${totalUnits}</strong></div>
     <div class="totals">
-        <div style="font-size:16px; font-weight:bold; display:flex; justify-content:space-between; margin-bottom:4px;"><span>الإجمالي</span><span style="font-size:17px; font-weight:bold;">${total.toFixed(2)} ج.م</span></div>
+        ${isDraft && discount <= 0 ? '' : `<div style="font-size:16px; font-weight:bold; display:flex; justify-content:space-between; margin-bottom:4px;"><span>الإجمالي</span><span style="font-size:17px; font-weight:bold;">${total.toFixed(2)} ج.م</span></div>`}
         ${discount > 0 ? `<div><span>الخصم</span><span>- ${discount.toFixed(2)} ج.م</span></div>` : ''}
-        <div class="net" style="font-size:19px; font-weight:800;"><span>صافي قيمة الطلب</span><span style="font-size:20px; font-weight:black;">${net_total.toFixed(2)} ج.م</span></div>
+        <div class="net" style="font-size:19px; font-weight:800;"><span>${isDraft ? 'الإجمالي' : 'صافي قيمة الطلب'}</span><span style="font-size:20px; font-weight:black;">${net_total.toFixed(2)} ج.م</span></div>
         ${balanceHtml}
-        <div style="margin-top:6px;font-size:13px;display:flex;justify-content:space-between"><span>المبلغ المدفوع</span><span style="font-weight:bold;color:#2E5A44">${paidAmount.toFixed(2)} ج.م</span></div>
+        ${isDraft ? '' : `<div style="margin-top:6px;font-size:13px;display:flex;justify-content:space-between"><span>المبلغ المدفوع</span><span style="font-weight:bold;color:#2E5A44">${paidAmount.toFixed(2)} ج.م</span></div>`}
         ${finalBalanceHtml}
     </div>
     <div class="footer">شكراً لتعاملكم معنا</div>

@@ -148,10 +148,10 @@ export default function CartItem({
             }}
             onKeyDown={(e) => {
                 if (e.target !== rowRef.current) return
-                if (e.ctrlKey && e.key === 'ArrowUp') {
+                if (e.key === 'ArrowUp') {
                     e.preventDefault()
                     if (canMoveUp) onMoveRow?.(-1, 'price')
-                } else if (e.ctrlKey && e.key === 'ArrowDown') {
+                } else if (e.key === 'ArrowDown') {
                     e.preventDefault()
                     if (canMoveDown) onMoveRow?.(1, 'price')
                 }
@@ -188,26 +188,20 @@ export default function CartItem({
                                 onFocus={(e) => e.target.select()}
                                 onBlur={handlePriceBlur}
                                 onKeyDown={(e) => {
-                                    if (e.ctrlKey && e.key === 'ArrowUp') {
+                                    if (e.key === 'ArrowUp') {
                                         e.preventDefault()
                                         if (canMoveUp) {
                                             skipPriceBlurRef.current = true
                                             handleSave()
                                             onMoveRow?.(-1, 'price')
                                         }
-                                    } else if (e.ctrlKey && e.key === 'ArrowDown') {
+                                    } else if (e.key === 'ArrowDown') {
                                         e.preventDefault()
                                         if (canMoveDown) {
                                             skipPriceBlurRef.current = true
                                             handleSave()
                                             onMoveRow?.(1, 'price')
                                         }
-                                    } else if (e.key === 'ArrowUp') {
-                                        e.preventDefault()
-                                        stepPrice(1)
-                                    } else if (e.key === 'ArrowDown') {
-                                        e.preventDefault()
-                                        stepPrice(-1)
                                     } else if (e.key === 'ArrowLeft') {
                                         e.preventDefault()
                                         skipPriceBlurRef.current = true
@@ -336,14 +330,14 @@ export default function CartItem({
                         onFocus={(e) => e.target.select()}
                         onBlur={handleQtyBlur}
                         onKeyDown={(e) => {
-                            if (e.ctrlKey && e.key === 'ArrowUp') {
+                            if (e.key === 'ArrowUp') {
                                 e.preventDefault()
                                 if (canMoveUp) {
                                     skipQtyBlurRef.current = true
                                     commitQty()
                                     onMoveRow?.(-1, 'qty')
                                 }
-                            } else if (e.ctrlKey && e.key === 'ArrowDown') {
+                            } else if (e.key === 'ArrowDown') {
                                 e.preventDefault()
                                 if (canMoveDown) {
                                     skipQtyBlurRef.current = true

@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { usePage } from '@inertiajs/react'
+import { useQuery } from '@tanstack/react-query'
 import { X, Copy, Check, Printer, RefreshCw, Barcode, AlertCircle } from 'lucide-react'
 import { BarcodeSvg } from '../../../shared/components'
 import { buildBarcodeSvgString } from '../../../shared/components/BarcodeSvg'
 import { printBarcodeWithQz } from '../../../shared/services/qzTray'
+import api from '../../../shared/services/api'
 
 function escapeHtml(str) {
     return String(str ?? '')
@@ -58,14 +60,22 @@ export function buildBarcodeLabelsHTML(product, count, paperSize = '80mm') {
         .sticker-name {
             font-size: 9px;
             font-weight: bold;
+            width: 100%;
             max-width: 100%;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
             margin-bottom: 1px;
+            color: #000;
         }
-        .sticker-svg { line-height: 1; }
-        .sticker-meta { font-size: 9px; font-weight: bold; margin-top: 1px; color: #111; }
+        .sticker-svg {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            line-height: 1;
+        }
+        .sticker-meta { font-size: 9px; font-weight: bold; width: 100%; margin-top: 1px; color: #000; }
     </style>
 </head>
 <body>${cards}</body>
@@ -110,7 +120,7 @@ export function buildBarcodeLabelsHTML(product, count, paperSize = '80mm') {
             overflow: hidden;
             text-overflow: ellipsis;
         }
-        .label-svg { margin: 2px 0; }
+        .label-svg { width: 100%; display: flex; justify-content: center; margin: 2px 0; }
         .label-meta { font-size: 11px; font-weight: bold; margin-top: 3px; color: #2E5A44; }
     </style>
 </head>
@@ -138,9 +148,10 @@ export function buildBarcodeLabelsHTML(product, count, paperSize = '80mm') {
     <style>
         @page { size: 80mm ${stripHeightMm}mm; margin: 2mm 4mm; }
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: Arial, sans-serif; width: 72mm; color: #111; background: #fff; }
-        .roll-list { display: flex; flex-direction: column; width: 100%; }
+        body { font-family: Arial, sans-serif; width: 100%; max-width: 72mm; margin: 0 auto; color: #111; background: #fff; }
+        .roll-list { display: flex; flex-direction: column; width: 100%; align-items: center; }
         .roll-label {
+            width: 100%;
             height: 34mm;
             margin-bottom: 2mm;
             padding: 2mm 2mm;
@@ -162,7 +173,7 @@ export function buildBarcodeLabelsHTML(product, count, paperSize = '80mm') {
             overflow: hidden;
             text-overflow: ellipsis;
         }
-        .label-svg { margin: 1px 0; line-height: 1; }
+        .label-svg { width: 100%; display: flex; justify-content: center; margin: 1px 0; line-height: 1; }
         .label-meta { font-size: 11px; font-weight: bold; margin-top: 2px; color: #111; }
     </style>
 </head>
@@ -189,13 +200,21 @@ function printViaBrowser(html) {
 
 export default function BarcodeModal({ product, onClose }) {
     const { appSettings } = usePage().props || {}
+    const { data: liveSettings } = useQuery({
+        queryKey: ['settings'],
+        queryFn: async () => {
+            const res = await api.get('/settings')
+            return res.data?.settings || {}
+        },
+        staleTime: 30000,
+    })
     const [copied, setCopied] = useState(false)
     const [copies, setCopies] = useState(4)
     const [isPrinting, setIsPrinting] = useState(false)
     const [printStatus, setPrintStatus] = useState(null)
 
-    const barcodePaperSize = appSettings?.barcode_paper_size || '80mm'
-    const barcodePrinterName = appSettings?.default_barcode_printer || ''
+    const barcodePaperSize = liveSettings?.barcode_paper_size || appSettings?.barcode_paper_size || '80mm'
+    const barcodePrinterName = liveSettings?.default_barcode_printer ?? appSettings?.default_barcode_printer ?? ''
 
     if (!product) return null
 

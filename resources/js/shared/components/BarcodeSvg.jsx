@@ -167,7 +167,7 @@ export function buildBarcodeSvgString(rawCode, { height = 52, showText = true, m
         }
     }
 
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgUnitsW} ${totalHeight}" style="width:100%;max-width:${maxWidth}px;height:auto;display:block;margin:0 auto;background:#ffffff" shape-rendering="crispEdges">${rects}${textMarkup}</svg>`
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${maxWidth}" viewBox="0 0 ${svgUnitsW} ${totalHeight}" style="width:100%;max-width:${maxWidth}px;height:auto;display:block;margin:0 auto;background:#ffffff" shape-rendering="crispEdges">${rects}${textMarkup}</svg>`
 }
 
 export default function BarcodeSvg({ code, height = 52, showText = true, className = '' }) {

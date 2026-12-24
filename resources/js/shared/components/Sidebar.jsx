@@ -22,6 +22,7 @@ import {
     SlidersHorizontal,
     Search,
     X,
+    Keyboard,
 } from 'lucide-react'
 import api, { clearAuthToken, isAdmin } from '../services/api'
 
@@ -52,6 +53,7 @@ const navItems = [
     { name: 'تسوية المنتجات', icon: SlidersHorizontal, href: '/product-adjustments' },
     { name: 'المنتجات المخفية', icon: EyeOff,      href: '/hidden-products' },
     { name: 'الإعدادات',   icon: Settings,        href: '/settings', adminOnly: true },
+    { name: 'اختصارات شاشة المبيعات', icon: Keyboard, href: '/shortcuts' },
 ]
 
 export default function Sidebar({ collapsed, onToggle }) {

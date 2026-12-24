@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import CartItem from './CartItem'
-import { ShoppingBag, Trash2, User, Pause, Search, X, ChevronDown, AlertCircle, CheckCircle, Eye, EyeOff, CreditCard, Banknote, RefreshCw, RotateCcw, CalendarClock } from 'lucide-react'
+import { ShoppingBag, Trash2, User, Pause, Search, X, ChevronDown, AlertCircle, CheckCircle, Eye, EyeOff, CreditCard, Banknote, RefreshCw, RotateCcw, CalendarClock, Printer } from 'lucide-react'
 
 function getNowLocalDateTime() {
     const d = new Date()
@@ -38,6 +38,11 @@ export default function Cart({
     priceOpeners,
     onMoveCartItem,
     actionsRef,
+    priceTier = 'wholesale',
+    onPriceTierChange = null,
+    priceTiers = [],
+    onPrintDraft = null,
+    isPrinting = false,
 }) {
     const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
     const belowMinItem = items.find(
@@ -80,6 +85,26 @@ export default function Cart({
     }, [items.length, defaultPaymentType])
 
     const dropdownRef = useRef(null)
+
+    const tierSwitcher = onPriceTierChange ? (
+        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#FAF9F6] border border-[#EAE8E2] flex-shrink-0">
+            {priceTiers.map((tier) => {
+                const active = priceTier === tier.key
+                return (
+                    <button
+                        key={tier.key}
+                        type="button"
+                        onClick={() => onPriceTierChange(tier.key)}
+                        className={`py-0.5 px-2 rounded-md text-[10px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                            active ? 'bg-[#2E5A44] text-white shadow-xs' : 'text-[#5C5950] hover:bg-white'
+                        }`}
+                    >
+                        {tier.label}
+                    </button>
+                )
+            })}
+        </div>
+    ) : null
 
     const filteredCustomers = customers.filter(c =>
         c.name.toLowerCase().includes(customerSearch.toLowerCase())
@@ -242,10 +267,14 @@ export default function Cart({
                                 <span>الوقت</span>
                             </button>
                         )}
+
+                        {tierSwitcher}
                     </div>
                 )}
 
-                {/* Action icons */}
+                {items.length === 0 && tierSwitcher && (
+                    <div className="flex-1 flex items-center gap-1.5 min-w-0">{tierSwitcher}</div>
+                )}
                 <div className="flex items-center gap-0.5 flex-shrink-0 mr-auto">
                     {allowShowProfit && items.length > 0 && (
                         <button
@@ -392,7 +421,7 @@ export default function Cart({
             </div>
 
             {/* ── Cart Items ── */}
-            <div className="flex-1 overflow-y-auto px-3 pb-3">
+            <div className="flex-1 overflow-y-scroll overflow-x-auto px-3 pt-1.5 pb-14 cart-items-scroll">
                 {isLoadingCart ? (
                     <div className="flex flex-col items-center justify-center h-full py-12 text-center">
                         <RefreshCw className="w-6 h-6 text-[#2E5A44] animate-spin mb-2" />
@@ -534,6 +563,19 @@ export default function Cart({
                                 <Pause className={`w-3.5 h-3.5 ${isSaving ? 'animate-spin' : ''}`} />
                                 <span>حفظ كسلة معلقة</span>
                                 <span className="hidden sm:inline-block text-[10px] font-mono bg-[#EAE8E2] text-[#5C5950] px-1.5 py-0.5 rounded" dir="ltr">Ctrl+X</span>
+                            </button>
+                        )}
+
+                        {/* Print draft (no deduction / no order saved) */}
+                        {!editingOrder && onPrintDraft && (
+                            <button
+                                type="button"
+                                onClick={onPrintDraft}
+                                disabled={isSaving || isPrinting}
+                                className="flex-shrink-0 flex items-center justify-center py-2.5 px-3.5 rounded-xl bg-[#EAE8E2] hover:bg-[#D6D4CE] text-[#5C5950] transition-all duration-150 active:scale-95 disabled:opacity-60 cursor-pointer"
+                                title="طباعة الفاتورة بدون تسجيل الطلب أو خصم المخزون"
+                            >
+                                {isPrinting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
                             </button>
                         )}
 

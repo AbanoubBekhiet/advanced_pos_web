@@ -6,7 +6,7 @@ import Cart from './components/Cart'
 import POSProductCard from './components/POSProductCard'
 import PendingCartsPanel from './components/PendingCartsPanel'
 import CategoryFilter from '../products/components/CategoryFilter'
-import { Minimize2, ArrowLeft, RefreshCw, ShoppingBag, Printer, X, Check, AlertCircle, RotateCcw } from 'lucide-react'
+import { Minimize2, ArrowLeft, RefreshCw, ShoppingBag, Printer, X, Check, AlertCircle, RotateCcw, FileText } from 'lucide-react'
 import { buildPrintHTML, silentPrint } from '../orders/components/OrderDetailsModal'
 import { useBarcodeScanner, playScanBeep, normalizeBarcode } from './hooks/useBarcodeScanner'
 import api, { isAdmin } from '../../shared/services/api'
@@ -95,14 +95,52 @@ export default function POSIndex({
     // Active cart state (persisted in database carts table)
     const [cart, setCart] = useState(() => (Array.isArray(initialActiveCart) ? initialActiveCart : []))
 
+    const lastAddScrollAtRef = useRef(0)
+
+    const scrollCartToItem = useCallback((itemId) => {
+        if (!itemId) return
+        const el = cartQtyRefs.current[itemId]
+        const rowEl = el?.closest('tr') || el
+        if (!rowEl) return
+        const scrollContainer = rowEl.closest('.cart-items-scroll')
+        if (!scrollContainer) {
+            rowEl.scrollIntoView({ behavior: 'smooth', block: 'end' })
+            return
+        }
+        // Always scroll cleanly to the real bottom (including pb-14 extra room) when targeting the last row.
+        // This avoids mid-animation getBoundingClientRect() drift when adding items quickly.
+        const isLastRow = !rowEl.nextElementSibling
+        if (isLastRow) {
+            scrollContainer.scrollTo({
+                top: scrollContainer.scrollHeight,
+                behavior: 'smooth',
+            })
+            return
+        }
+        const containerRect = scrollContainer.getBoundingClientRect()
+        const rowRect = rowEl.getBoundingClientRect()
+        const targetTop = scrollContainer.scrollTop + (rowRect.bottom - containerRect.bottom) + 44
+        scrollContainer.scrollTo({
+            top: Math.max(0, targetTop),
+            behavior: 'smooth',
+        })
+    }, [])
+
     useEffect(() => {
         if (!scrollCartTarget?.id) return
-        const el = cartQtyRefs.current[scrollCartTarget.id]
-        const row = el?.closest('tr') || el
-        if (row) {
-            row.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        lastAddScrollAtRef.current = Date.now()
+        let raf1 = 0
+        let raf2 = 0
+        raf1 = requestAnimationFrame(() => {
+            raf2 = requestAnimationFrame(() => {
+                scrollCartToItem(scrollCartTarget.id)
+            })
+        })
+        return () => {
+            cancelAnimationFrame(raf1)
+            cancelAnimationFrame(raf2)
         }
-    }, [scrollCartTarget, cart.length])
+    }, [scrollCartTarget, cart.length, scrollCartToItem])
 
     useEffect(() => {
         if (cart.length === 0) {
@@ -413,6 +451,16 @@ export default function POSIndex({
         enabled: Boolean(selectedCustomer?.id && cartProductIds.length > 0),
         staleTime: 30000,
     })
+
+    // Re-scroll if customerLastPrices arrives right after adding an item (the "آخر بيع" badge changes row height).
+    useEffect(() => {
+        if (!scrollCartTarget?.id) return
+        if (Date.now() - lastAddScrollAtRef.current > 1500) return
+        const raf = requestAnimationFrame(() => {
+            scrollCartToItem(scrollCartTarget.id)
+        })
+        return () => cancelAnimationFrame(raf)
+    }, [customerLastPrices, scrollCartTarget, scrollCartToItem])
     const pendingCarts  = Array.isArray(posData?.pendingCarts)
         ? posData.pendingCarts
         : (posData?.pendingCarts?.data ?? (initialPendingCarts?.data ?? (Array.isArray(initialPendingCarts) ? initialPendingCarts : [])))
@@ -690,6 +738,10 @@ export default function POSIndex({
     const handleProductKeyDown = (e, index, product) => {
         if (e.key === 'ArrowDown') {
             e.preventDefault()
+            // Near the end of the loaded list: bring the infinite-scroll sentinel into view so the next page loads
+            if (index >= allProducts.length - 3) {
+                setTimeout(() => loadMoreRef.current?.scrollIntoView({ block: 'nearest' }), 0)
+            }
             focusProductAt(index + 1, 1)
         } else if (e.key === 'ArrowUp') {
             e.preventDefault()
@@ -1056,6 +1108,46 @@ export default function POSIndex({
         silentPrint((s) => buildPrintHTML(receiptData, s), settings)
     }
 
+    // Print the current cart as a draft invoice: nothing is saved and stock is not deducted
+    const [isPrintingDraft, setIsPrintingDraft] = useState(false)
+    const handlePrintDraft = async () => {
+        if (cart.length === 0 || isPrintingDraft) return
+        setIsPrintingDraft(true)
+        try {
+            const total = cart.reduce((s, i) => s + parseFloat(i.price || 0) * parseFloat(i.quantity || 0), 0)
+            const orderLike = {
+                id: 'مسودة',
+                order_number: 'مسودة',
+                date: new Date().toLocaleString('ar-EG'),
+                customer: selectedCustomer?.name || 'عميل نقدي',
+                customer_name: selectedCustomer?.name || 'عميل نقدي',
+                customer_address: selectedCustomer?.address || '',
+                customer_phone: selectedCustomer?.phone || '',
+                products: cart,
+                items: cart,
+                total,
+                total_price: total,
+                discount: 0,
+                net_total: total,
+                payment_type: 'مسودة',
+                is_draft: true,
+                paid_amount: 0,
+                previous_balance: 0,
+                credit_used: 0,
+            }
+            await silentPrint((s) => buildPrintHTML(orderLike, s), appSettings || {})
+        } catch (err) {
+            setNotice({ type: 'error', text: `فشلت طباعة المسودة: ${err?.message || err}` })
+        } finally {
+            setIsPrintingDraft(false)
+        }
+    }
+
+    const handleGoToAllOrders = () => {
+        if (editingOrder && !window.confirm(`أنت حالياً في وضع تعديل الطلب (${editingOrder}). هل تريد الخروج والذهاب لصفحة الطلبات؟`)) return
+        window.location.href = '/orders'
+    }
+
     // Global POS shortcuts: F2 (focus search), F4 (focus first cart item price), Ctrl+Z (complete order / print receipt) & Ctrl+X (save pending cart)
     const shortcutStateRef = useRef({})
     shortcutStateRef.current = {
@@ -1231,6 +1323,17 @@ export default function POSIndex({
                     )}
                 </div>
 
+                {/* View All Orders Button */}
+                <button
+                    type="button"
+                    onClick={handleGoToAllOrders}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#EAE8E2] bg-white hover:bg-[#FAF9F6] text-xs font-bold text-[#1A2D23] transition-colors shadow-sm flex-shrink-0 cursor-pointer"
+                    title="فتح صفحة جميع الطلبات"
+                >
+                    <FileText className="w-3.5 h-3.5 text-[#2E5A44]" />
+                    <span>كل الطلبات</span>
+                </button>
+
                 {/* Toast Notification */}
                 {notice && (
                     <div className={`hidden md:flex flex-shrink-0 items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold shadow-sm ${
@@ -1305,23 +1408,6 @@ export default function POSIndex({
                             selected={appliedSearch.category_id || 'all'}
                             onChange={(categoryId) => setAppliedSearch(prev => ({ ...prev, category_id: categoryId === 'all' ? '' : categoryId }))}
                         />
-                        {/* Price Tier Selector (Default: جملة) */}
-                        <div className="grid grid-cols-3 gap-1 pt-0.5">
-                            {PRICE_TIERS.map(tier => (
-                                <button
-                                    key={tier.key}
-                                    type="button"
-                                    onClick={() => handlePriceTierChange(tier.key)}
-                                    className={`py-1 px-1 rounded-lg text-[11px] font-bold transition-all border cursor-pointer whitespace-nowrap truncate ${
-                                        priceTier === tier.key
-                                            ? 'bg-[#2E5A44] text-white border-[#2E5A44] shadow-sm'
-                                            : 'bg-[#FAF9F6] text-[#5C5950] border-[#E2E0DA] hover:border-[#ADCBBB]'
-                                    }`}
-                                >
-                                    {tier.label}
-                                </button>
-                            ))}
-                        </div>
                     </div>
 
                     {/* Products List — ultra-compact vertical spacing */}
@@ -1423,6 +1509,11 @@ export default function POSIndex({
                             priceOpeners={cartPriceOpeners}
                             onMoveCartItem={handleMoveCartItem}
                             actionsRef={cartActionsRef}
+                            priceTier={priceTier}
+                            onPriceTierChange={handlePriceTierChange}
+                            priceTiers={PRICE_TIERS}
+                            onPrintDraft={handlePrintDraft}
+                            isPrinting={isPrintingDraft}
                         />
                     </div>
                 </div>
