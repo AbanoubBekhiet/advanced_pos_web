@@ -320,6 +320,10 @@ class posController extends Controller
             'items.*.quantity' => 'required|numeric|min:0',
             'items.*.price' => 'required|numeric|min:0',
             'total_price' => 'required|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'discount_type' => 'nullable|in:amount,percent',
+            'discount_value' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:1000',
             'payment_type' => 'required|in:كاش,آجل',
             'paid_amount' => 'nullable|numeric|min:0',
             'created_at'  => 'nullable|date',
@@ -353,14 +357,27 @@ class posController extends Controller
             // Calculate previous balance
             $previousBalance = floatval(CustomerTransaction::where('user_id', $request->customer_id)->sum('amount'));
             $totalPrice = floatval($request->total_price);
-            $creditUsed = 0;
 
+            $discountAmount = 0.0;
+            if ($request->filled('discount_value')) {
+                $dVal = max(0, floatval($request->discount_value));
+                $discountAmount = $request->input('discount_type') === 'percent'
+                    ? round($totalPrice * min(100, $dVal) / 100, 2)
+                    : round(min($totalPrice, $dVal), 2);
+            } elseif ($request->filled('discount')) {
+                $discountAmount = round(min($totalPrice, max(0, floatval($request->discount))), 2);
+            }
+            $netOrderTotal = max(0, round($totalPrice - $discountAmount, 2));
+            $notesText = trim((string) $request->input('notes', ''));
+            $notesValue = $notesText !== '' ? $notesText : null;
+
+            $creditUsed = 0;
             if ($previousBalance < 0) {
                 $credit = abs($previousBalance);
-                $creditUsed = min($totalPrice, $credit);
+                $creditUsed = min($netOrderTotal, $credit);
             }
 
-            $netToPay = $totalPrice - $creditUsed;
+            $netToPay = $netOrderTotal - $creditUsed;
 
             // Create Order
             $firstProduct = $request->items[0];
@@ -369,11 +386,13 @@ class posController extends Controller
             $order->user_id          = $request->customer_id;
             $order->product_id       = $firstProduct['id'];
             $order->total_price      = $request->total_price;
+            $order->discount         = $discountAmount;
             $order->status           = 'completed';
             $order->payment_type     = $request->payment_type;
             $order->paid_amount      = $request->payment_type === 'آجل' ? $paidAmount : $netToPay;
             $order->previous_balance = $previousBalance;
             $order->credit_used      = $creditUsed;
+            $order->notes            = $notesValue;
 
             if ($request->filled('original_order_id')) {
                 $order->id = intval($request->original_order_id);
@@ -449,7 +468,7 @@ class posController extends Controller
                 CustomerTransaction::create([
                     'user_id'     => $request->customer_id,
                     'order_id'    => $order->id,
-                    'amount'      => $totalPrice,
+                    'amount'      => $netOrderTotal,
                     'description' => 'فاتورة آجل - طلب ' . $orderLabel,
                     'created_at'  => $effectiveCreatedAt,
                 ]);
@@ -482,6 +501,7 @@ class posController extends Controller
                 'paid_amount'       => $request->payment_type === 'آجل' ? $paidAmount : $netToPay,
                 'previous_balance'  => $previousBalance,
                 'credit_used'       => $creditUsed,
+                'notes'             => $notesValue ?? '',
             ];
 
             // Clear working cart in database
@@ -766,6 +786,10 @@ class posController extends Controller
             'items.*.quantity' => 'required|numeric|min:0',
             'items.*.price' => 'required|numeric|min:0',
             'total_price' => 'required|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'discount_type' => 'nullable|in:amount,percent',
+            'discount_value' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:1000',
             'payment_type' => 'required|in:كاش,آجل',
             'paid_amount' => 'nullable|numeric|min:0',
             'created_at'  => 'nullable|date',
@@ -803,25 +827,40 @@ class posController extends Controller
 
             $previousBalance = floatval(CustomerTransaction::where('user_id', $request->customer_id)->sum('amount'));
             $totalPrice = floatval($request->total_price);
-            $creditUsed = 0;
 
+            $discountAmount = 0.0;
+            if ($request->filled('discount_value')) {
+                $dVal = max(0, floatval($request->discount_value));
+                $discountAmount = $request->input('discount_type') === 'percent'
+                    ? round($totalPrice * min(100, $dVal) / 100, 2)
+                    : round(min($totalPrice, $dVal), 2);
+            } elseif ($request->filled('discount')) {
+                $discountAmount = round(min($totalPrice, max(0, floatval($request->discount))), 2);
+            }
+            $netOrderTotal = max(0, round($totalPrice - $discountAmount, 2));
+            $notesText = trim((string) $request->input('notes', ''));
+            $notesValue = $notesText !== '' ? $notesText : null;
+
+            $creditUsed = 0;
             if ($previousBalance < 0) {
                 $credit = abs($previousBalance);
-                $creditUsed = min($totalPrice, $credit);
+                $creditUsed = min($netOrderTotal, $credit);
             }
 
-            $netToPay = $totalPrice - $creditUsed;
+            $netToPay = $netOrderTotal - $creditUsed;
             $firstProduct = $request->items[0];
 
             $order = new Order();
             $order->user_id          = $request->customer_id;
             $order->product_id       = $firstProduct['id'];
             $order->total_price      = $request->total_price;
+            $order->discount         = $discountAmount;
             $order->status           = 'completed';
             $order->payment_type     = $request->payment_type;
             $order->paid_amount      = $request->payment_type === 'آجل' ? $paidAmount : $netToPay;
             $order->previous_balance = $previousBalance;
             $order->credit_used      = $creditUsed;
+            $order->notes            = $notesValue;
 
             if ($request->filled('original_order_id')) {
                 $order->id = intval($request->original_order_id);
@@ -879,7 +918,7 @@ class posController extends Controller
                 CustomerTransaction::create([
                     'user_id'     => $request->customer_id,
                     'order_id'    => $order->id,
-                    'amount'      => $totalPrice,
+                    'amount'      => $netOrderTotal,
                     'description' => 'فاتورة آجل - طلب ' . $orderLabel,
                     'created_at'  => $effectiveCreatedAt,
                 ]);
@@ -911,6 +950,7 @@ class posController extends Controller
                 'paid_amount'       => $request->payment_type === 'آجل' ? $paidAmount : $netToPay,
                 'previous_balance'  => $previousBalance,
                 'credit_used'       => $creditUsed,
+                'notes'             => $notesValue ?? '',
             ];
 
             // Clear working cart in database

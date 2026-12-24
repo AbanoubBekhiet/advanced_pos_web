@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { Button, SearchInput, BarcodeSvg } from '../../shared/components'
+import { Button, SearchInput, BarcodeSvg, showConfirm } from '../../shared/components'
 import CategoryFilter from './components/CategoryFilter'
 import BarcodeModal from './components/BarcodeModal'
-import { Plus, Edit2, Trash2, X, Image as ImageIcon, UploadCloud, Info, Download, Tag, Printer, ChevronDown, Check, History, Truck, EyeOff, Barcode, Wand2 } from 'lucide-react'
+import { Plus, Edit2, Trash2, X, Image as ImageIcon, UploadCloud, Info, Download, Tag, Printer, ChevronDown, Check, History, Truck, EyeOff, Barcode, Wand2, AlertTriangle } from 'lucide-react'
 import api, { getLogoUrl } from '../../shared/services/api'
 
 function BarcodeField({ value, error, onChange, onGenerate, generating, compact = false }) {
@@ -53,19 +53,64 @@ function BarcodeField({ value, error, onChange, onGenerate, generating, compact 
     )
 }
 
+function ProfitMarginHint({ priceRaw, costVal }) {
+    if (!costVal || costVal <= 0) return null
+    if (priceRaw === '' || priceRaw === null || priceRaw === undefined) return null
+    const priceVal = parseFloat(priceRaw)
+    if (isNaN(priceVal)) return null
+
+    const profit = Math.round((priceVal - costVal) * 100) / 100
+    const pct = Math.round(((profit / costVal) * 100) * 10) / 10
+    const isPos = profit > 0.0001
+    const isNeg = profit < -0.0001
+
+    return (
+        <div
+            className={`mt-1 px-1.5 py-0.5 rounded-lg text-[10px] font-bold flex items-center justify-between gap-1 border whitespace-nowrap ${
+                isPos
+                    ? 'bg-[#EAF6EE] border-[#ADCBBB] text-[#2E5A44]'
+                    : isNeg
+                    ? 'bg-[#FDEEEC] border-[#F5C2C0] text-[#C0392B]'
+                    : 'bg-[#F4F3EF] border-[#E2E0DA] text-[#5C5950]'
+            }`}
+            title={`الربح = ${profit.toFixed(2)} ج.م (${pct.toFixed(1)}% من التكلفة)`}
+        >
+            <span>{isNeg ? 'خسارة' : 'ربح'}: {isPos ? '+' : ''}{pct.toFixed(1)}%</span>
+            <span className="font-mono" dir="ltr">{isPos ? '+' : ''}{profit.toFixed(2)} ج</span>
+        </div>
+    )
+}
+
 function ProductPricingFields({ formData, setFormData, formErrors }) {
+    const wholesaleRaw = formData.wholesale_price !== '' ? formData.wholesale_price : formData.price
+    const wholesaleVal = parseFloat(wholesaleRaw) || 0
+    const costVal = parseFloat(formData.cost_price) || 0
+    const minVal = formData.min_price !== '' && formData.min_price !== null && formData.min_price !== undefined
+        ? parseFloat(formData.min_price)
+        : null
+    const effectiveAppPriceRaw = formData.app_price !== '' && formData.app_price !== null && formData.app_price !== undefined
+        ? formData.app_price
+        : wholesaleRaw
+
     return (
         <div className="p-3 rounded-2xl border border-[#EAE8E2] bg-[#FAF9F6] space-y-2">
-            <h4 className="text-xs font-bold text-[#1A2D23]">أسعار المنتج</h4>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h4 className="text-xs font-bold text-[#1A2D23]">أسعار المنتج</h4>
+                {costVal > 0 && (
+                    <span className="text-[10px] font-semibold text-[#7C7870]">
+                        نسبة الربح محسوبة من سعر التكلفة ({costVal.toFixed(2)} ج)
+                    </span>
+                )}
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                 <div>
-                    <label className="block text-[11px] font-bold mb-1 text-[#2E5A44] whitespace-nowrap">سعر الجملة *</label>
+                    <label className="block text-[11px] font-bold mb-1 text-[#2E5A44] whitespace-nowrap">سعر الجملة (الافتراضي) *</label>
                     <input
                         type="number"
                         step="0.01"
                         min="0"
                         placeholder="0.00"
-                        value={formData.wholesale_price}
+                        value={wholesaleRaw}
                         onWheel={(e) => e.target.blur()}
                         onChange={(e) => setFormData(prev => ({
                             ...prev,
@@ -75,6 +120,7 @@ function ProductPricingFields({ formData, setFormData, formErrors }) {
                         className="w-full px-2.5 py-1.5 rounded-xl text-sm transition-all focus:outline-none text-right font-bold bg-white border border-[#ADCBBB] text-[#1A2D23]"
                         required
                     />
+                    <ProfitMarginHint priceRaw={wholesaleRaw} costVal={costVal} />
                     {(formErrors.wholesale_price || formErrors.price) && (
                         <p className="text-xs text-[#C0392B] mt-1">{formErrors.wholesale_price || formErrors.price}</p>
                     )}
@@ -91,6 +137,7 @@ function ProductPricingFields({ formData, setFormData, formErrors }) {
                         onChange={(e) => setFormData(prev => ({ ...prev, retail_price: e.target.value }))}
                         className="w-full px-2.5 py-1.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-[#EFF6FF]/40 border border-[#BFDBFE] text-[#1A2D23]"
                     />
+                    <ProfitMarginHint priceRaw={formData.retail_price} costVal={costVal} />
                     {formErrors.retail_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.retail_price}</p>}
                 </div>
                 <div>
@@ -105,6 +152,7 @@ function ProductPricingFields({ formData, setFormData, formErrors }) {
                         onChange={(e) => setFormData(prev => ({ ...prev, super_wholesale_price: e.target.value }))}
                         className="w-full px-2.5 py-1.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-[#F3E8FF]/40 border border-[#E9D5FF] text-[#1A2D23]"
                     />
+                    <ProfitMarginHint priceRaw={formData.super_wholesale_price} costVal={costVal} />
                     {formErrors.super_wholesale_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.super_wholesale_price}</p>}
                 </div>
                 <div>
@@ -119,6 +167,7 @@ function ProductPricingFields({ formData, setFormData, formErrors }) {
                         onChange={(e) => setFormData(prev => ({ ...prev, app_price: e.target.value }))}
                         className="w-full px-2.5 py-1.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#E2E0DA] text-[#1A2D23]"
                     />
+                    <ProfitMarginHint priceRaw={effectiveAppPriceRaw} costVal={costVal} />
                     {formErrors.app_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.app_price}</p>}
                 </div>
                 <div>
@@ -133,6 +182,7 @@ function ProductPricingFields({ formData, setFormData, formErrors }) {
                         onChange={(e) => setFormData(prev => ({ ...prev, min_price: e.target.value }))}
                         className="w-full px-2.5 py-1.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#F5C2C0] text-[#1A2D23]"
                     />
+                    <ProfitMarginHint priceRaw={formData.min_price} costVal={costVal} />
                     {formErrors.min_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.min_price}</p>}
                 </div>
                 <div>
@@ -150,6 +200,20 @@ function ProductPricingFields({ formData, setFormData, formErrors }) {
                     {formErrors.cost_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.cost_price}</p>}
                 </div>
             </div>
+
+            {costVal > 0 && wholesaleVal < costVal && (
+                <div className="bg-[#FEF2F2] border border-[#FCA5A5] text-[#991B1B] p-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                    <span>تنبيه: سعر الجملة أقل من سعر التكلفة!</span>
+                </div>
+            )}
+
+            {minVal !== null && costVal > 0 && minVal < costVal && (
+                <div className="bg-[#FFFBEB] border border-[#FCD34D] text-[#92400E] p-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                    <span>ملاحظة: الحد الأدنى لسعر البيع ({minVal.toFixed(2)} ج) أقل من سعر التكلفة ({costVal.toFixed(2)} ج).</span>
+                </div>
+            )}
         </div>
     )
 }
@@ -203,6 +267,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
 
     // Offer Modal State
     const [offerProduct, setOfferProduct] = useState(null)
+    const [priceWarning, setPriceWarning] = useState(null)
     const [offerFormData, setOfferFormData] = useState({
         offer_price: '',
         offer_max_quantity: '',
@@ -425,6 +490,15 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
         initialData: initialCategories || undefined,
     })
 
+    // React Query: Fetch Units
+    const { data: units = [] } = useQuery({
+        queryKey: ['units'],
+        queryFn: async () => {
+            const res = await api.get('/units')
+            return res.data.units || []
+        },
+    })
+
     const loadedProducts = allProducts
     const totalCount = productsData?.total_count || 0
     const categories = categoriesData.length ? categoriesData : (productsData?.categories || [])
@@ -508,10 +582,16 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
             setAlert({ type: 'success', message: data.message || 'تم حذف المنتج بنجاح!' })
             queryClient.invalidateQueries({ queryKey: ['products'] })
         },
-        onError: (err, id) => {
+        onError: async (err, id) => {
             const errData = err.response?.data
             if (errData?.can_hide) {
-                if (window.confirm(`${errData.message}\n\nهل تريد إخفاء المنتج ونقله إلى صفحة المنتجات المخفية بدلاً من الحذف؟`)) {
+                const ok = await showConfirm({
+                    title: 'إخفاء المنتج بدلاً من الحذف',
+                    message: `${errData.message}\n\nهل تريد إخفاء المنتج ونقله إلى صفحة المنتجات المخفية بدلاً من الحذف؟`,
+                    confirmLabel: 'إخفاء المنتج',
+                    danger: false,
+                })
+                if (ok) {
                     hideMutation.mutate(id)
                     return
                 }
@@ -576,7 +656,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
             min_price: '',
             cost_price: '',
             stock: '',
-            unit: 'علبة',
+            unit: units[0]?.name || 'علبة',
             number_of_items_in_unit: 1,
             category_id: categories[0]?.id || '',
             description: '',
@@ -614,9 +694,46 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
         setImagePreview(product.image_url || null)
     }
 
+    const validatePricesNotBelowCost = (form) => {
+        const cost = parseFloat(form.cost_price)
+        if (isNaN(cost) || cost <= 0) return []
+        const checks = [
+            { key: 'wholesale_price', label: 'سعر الجملة (الافتراضي)', raw: form.wholesale_price !== '' && form.wholesale_price !== null && form.wholesale_price !== undefined ? form.wholesale_price : form.price },
+            { key: 'retail_price', label: 'سعر التجزئة', raw: form.retail_price },
+            { key: 'super_wholesale_price', label: 'جملة الجملة', raw: form.super_wholesale_price },
+            { key: 'app_price', label: 'سعر التطبيق', raw: form.app_price },
+            { key: 'min_price', label: 'الحد الأدنى', raw: form.min_price },
+        ]
+        const issues = []
+        checks.forEach(({ key, label, raw }) => {
+            if (raw === '' || raw === null || raw === undefined) return
+            const val = parseFloat(raw)
+            if (!isNaN(val) && val < cost - 0.0001) {
+                issues.push({
+                    key,
+                    label,
+                    price: val,
+                    cost,
+                    loss: Math.round((cost - val) * 100) / 100,
+                })
+            }
+        })
+        return issues
+    }
+
     const handleAddSubmit = (e) => {
         e.preventDefault()
         setFormErrors({})
+        const issues = validatePricesNotBelowCost(formData)
+        if (issues.length > 0) {
+            const errs = {}
+            issues.forEach((item) => {
+                errs[item.key] = `${item.label} لا يمكن أن يكون أقل من سعر التكلفة (${item.cost.toFixed(2)} ج.م)`
+            })
+            setFormErrors(errs)
+            setPriceWarning({ action: 'add', issues })
+            return
+        }
         const payload = new FormData()
         Object.keys(formData).forEach(key => {
             if (formData[key] !== null && formData[key] !== undefined) {
@@ -633,6 +750,16 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
     const handleEditSubmit = (e) => {
         e.preventDefault()
         setFormErrors({})
+        const issues = validatePricesNotBelowCost(formData)
+        if (issues.length > 0) {
+            const errs = {}
+            issues.forEach((item) => {
+                errs[item.key] = `${item.label} لا يمكن أن يكون أقل من سعر التكلفة (${item.cost.toFixed(2)} ج.م)`
+            })
+            setFormErrors(errs)
+            setPriceWarning({ action: 'edit', issues })
+            return
+        }
         const payload = new FormData()
         payload.append('_method', 'PUT')
         Object.keys(formData).forEach(key => {
@@ -647,14 +774,25 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
         editMutation.mutate({ id: editingProduct.id, payload })
     }
 
-    const handleDelete = (product) => {
-        if (window.confirm('هل أنت متأكد من حذف هذا المنتج؟')) {
+    const handleDelete = async (product) => {
+        const ok = await showConfirm({
+            title: 'حذف المنتج',
+            message: 'هل أنت متأكد من حذف هذا المنتج؟ لا يمكن التراجع عن هذا الإجراء.',
+            confirmLabel: 'حذف',
+        })
+        if (ok) {
             deleteMutation.mutate(product.id)
         }
     }
 
-    const handleHide = (product) => {
-        if (window.confirm(`هل تريد إخفاء المنتج «${product.name}»؟\n\nسيختفي من صفحة المنتجات والكاشير (POS) والموردين والتطبيق، ويمكنك استعادته في أي وقت من صفحة المنتجات المخفية.`)) {
+    const handleHide = async (product) => {
+        const ok = await showConfirm({
+            title: 'إخفاء المنتج',
+            message: `هل تريد إخفاء المنتج «${product.name}»؟\n\nسيختفي من صفحة المنتجات والكاشير (POS) والموردين والتطبيق، ويمكنك استعادته في أي وقت من صفحة المنتجات المخفية.`,
+            confirmLabel: 'إخفاء',
+            danger: false,
+        })
+        if (ok) {
             hideMutation.mutate(product.id)
         }
     }
@@ -1383,7 +1521,11 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                     <select value={formData.unit} onChange={(e) => setFormData(prev => ({ ...prev, unit: e.target.value }))}
                                         className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium appearance-none"
                                         style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }} required>
-                                        {['شكارة', 'علبة', 'كرتونة', 'شريط', 'دستة', 'لفة', 'قطعة'].map((u) => (
+                                        {(units.length > 0 ? units.map((u) => u.name) : ['شكارة', 'علبة', 'كرتونة', 'شريط', 'دستة', 'لفة', 'قطعة']).concat(
+                                            formData.unit && !(units.length > 0 ? units.some((u) => u.name === formData.unit) : ['شكارة', 'علبة', 'كرتونة', 'شريط', 'دستة', 'لفة', 'قطعة'].includes(formData.unit))
+                                                ? [formData.unit]
+                                                : []
+                                        ).map((u) => (
                                             <option key={u} value={u}>{u}</option>
                                         ))}
                                     </select>
@@ -1578,7 +1720,11 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                     <select value={formData.unit} onChange={(e) => setFormData(prev => ({ ...prev, unit: e.target.value }))}
                                         className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium appearance-none"
                                         style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }} required>
-                                        {['شكارة', 'علبة', 'كرتونة', 'شريط', 'دستة', 'لفة', 'قطعة'].map((u) => (
+                                        {(units.length > 0 ? units.map((u) => u.name) : ['شكارة', 'علبة', 'كرتونة', 'شريط', 'دستة', 'لفة', 'قطعة']).concat(
+                                            formData.unit && !(units.length > 0 ? units.some((u) => u.name === formData.unit) : ['شكارة', 'علبة', 'كرتونة', 'شريط', 'دستة', 'لفة', 'قطعة'].includes(formData.unit))
+                                                ? [formData.unit]
+                                                : []
+                                        ).map((u) => (
                                             <option key={u} value={u}>{u}</option>
                                         ))}
                                     </select>
@@ -1977,6 +2123,60 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                 product={barcodeProduct}
                 onClose={() => setBarcodeProduct(null)}
             />
+
+            {priceWarning && (
+                <div
+                    className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in"
+                    dir="rtl"
+                    onClick={() => setPriceWarning(null)}
+                >
+                    <div
+                        className="bg-white rounded-3xl border border-[#F5C2C0] w-full max-w-md p-6 shadow-2xl text-right space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start gap-3">
+                            <div className="w-11 h-11 rounded-2xl bg-[#FDEEEC] border border-[#F5C2C0] flex items-center justify-center flex-shrink-0 text-[#C0392B]">
+                                <AlertTriangle className="w-6 h-6" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                                <h3 className="text-base font-extrabold text-[#C0392B]">
+                                    تحذير: سعر البيع أقل من سعر التكلفة!
+                                </h3>
+                                <p className="text-xs font-medium text-[#5C5950] mt-1 leading-relaxed">
+                                    لا يمكن {priceWarning.action === 'add' ? 'إضافة المنتج' : 'تعديل المنتج'} لأن الأسعار التالية أقل من سعر التكلفة:
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="space-y-2 max-h-56 overflow-y-auto">
+                            {priceWarning.issues.map((item) => (
+                                <div
+                                    key={item.key}
+                                    className="rounded-xl border border-[#F5C2C0] bg-[#FDF6F5] px-3.5 py-2.5 space-y-1 text-xs"
+                                >
+                                    <div className="font-bold text-[#1A2D23]">{item.label}</div>
+                                    <div className="flex items-center justify-between text-[#5C5950]">
+                                        <span>السعر المُدخل: <strong className="text-[#C0392B] font-mono">{item.price.toFixed(2)} ج.م</strong></span>
+                                        <span>التكلفة: <strong className="text-[#1A2D23] font-mono">{item.cost.toFixed(2)} ج.م</strong></span>
+                                    </div>
+                                    <div className="text-[11px] font-bold text-[#C0392B]">
+                                        مقدار الخسارة للوحدة: <span className="font-mono">-{item.loss.toFixed(2)} ج.م</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        <button
+                            type="button"
+                            autoFocus
+                            onClick={() => setPriceWarning(null)}
+                            className="w-full py-2.5 rounded-xl font-bold text-sm text-white bg-[#C0392B] hover:bg-[#A93226] transition-colors cursor-pointer"
+                        >
+                            حسناً، سأقوم بالتعديل
+                        </button>
+                    </div>
+                </div>
+            )}
 
         </AppLayout>
     )

@@ -596,10 +596,8 @@ class CustomersController extends Controller
         }
 
         return $query
-            ->orderByDesc('last_transaction_at')
-            ->orderByDesc('last_transaction_id')
-            ->orderByDesc('abs_balance')
-            ->latest('users.id');
+            ->orderByDesc('users.updated_at')
+            ->orderByDesc('users.id');
     }
 
     public function accountsIndex(Request $request)

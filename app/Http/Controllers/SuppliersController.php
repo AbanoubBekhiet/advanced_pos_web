@@ -11,9 +11,79 @@ use App\Models\Product;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Maatwebsite\Excel\Facades\Excel;
+use App\Exports\SuppliersExport;
 
 class SuppliersController extends Controller
 {
+    public static function getReportMeta(string $balanceType = 'all'): array
+    {
+        return match ($balanceType) {
+            'owe' => [
+                'type' => 'owe',
+                'title' => 'تقرير الموردين اللي عليّ فلوس ليهم',
+                'filename' => 'suppliers-owe-report.xlsx',
+            ],
+            'credit' => [
+                'type' => 'credit',
+                'title' => 'تقرير الموردين اللي ليّ فلوس عندهم',
+                'filename' => 'suppliers-credit-report.xlsx',
+            ],
+            default => [
+                'type' => 'all',
+                'title' => 'تقرير كل الموردين',
+                'filename' => 'suppliers-report.xlsx',
+            ],
+        };
+    }
+
+    public static function buildReportSuppliers(string $balanceType = 'all')
+    {
+        $balances = SupplierTransaction::selectRaw('supplier_id, SUM(amount) as total_balance')
+            ->groupBy('supplier_id')
+            ->pluck('total_balance', 'supplier_id');
+
+        $suppliers = Supplier::orderBy('name')->get()->map(function ($supplier) use ($balances) {
+            $supplier->balance = round(floatval($balances[$supplier->id] ?? 0), 2);
+            return $supplier;
+        });
+
+        if ($balanceType === 'owe') {
+            return $suppliers->filter(fn ($s) => $s->balance > 0)->sortByDesc('balance')->values();
+        }
+
+        if ($balanceType === 'credit') {
+            return $suppliers->filter(fn ($s) => $s->balance < 0)->sortBy('balance')->values();
+        }
+
+        return $suppliers->values();
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $balanceType = (string) $request->input('balance_type', 'all');
+        $meta = self::getReportMeta($balanceType);
+
+        return Excel::download(new SuppliersExport($meta['type']), $meta['filename']);
+    }
+
+    public function printView(Request $request)
+    {
+        $balanceType = (string) $request->input('balance_type', 'all');
+        $meta = self::getReportMeta($balanceType);
+        $suppliers = self::buildReportSuppliers($meta['type']);
+
+        $totalOwed = round($suppliers->filter(fn ($s) => $s->balance > 0)->sum('balance'), 2);
+        $totalCredit = round($suppliers->filter(fn ($s) => $s->balance < 0)->sum(fn ($s) => abs($s->balance)), 2);
+
+        return view('print.suppliers', [
+            'suppliers'   => $suppliers,
+            'balanceType' => $meta['type'],
+            'reportTitle' => $meta['title'],
+            'totalOwed'   => $totalOwed,
+            'totalCredit' => $totalCredit,
+        ]);
+    }
     public function index(Request $request)
     {
         $search = $request->input('search');
@@ -416,7 +486,7 @@ class SuppliersController extends Controller
             });
         }
 
-        $paginator = $query->orderByDesc('abs_balance')->latest('suppliers.id')->simplePaginate(20);
+        $paginator = $query->orderByDesc('suppliers.updated_at')->orderByDesc('suppliers.id')->simplePaginate(20);
 
         $suppliers = collect($paginator->items())->map(function ($s) {
             $balance = $s->transactions->sum('amount');
@@ -804,7 +874,7 @@ class SuppliersController extends Controller
             });
         }
 
-        $paginator = $query->orderByDesc('abs_balance')->latest('suppliers.id')->simplePaginate(20);
+        $paginator = $query->orderByDesc('suppliers.updated_at')->orderByDesc('suppliers.id')->simplePaginate(20);
 
         $suppliers = collect($paginator->items())->map(function ($s) {
             $balance = floatval($s->transactions->sum('amount'));

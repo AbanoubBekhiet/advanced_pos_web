@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { router } from '@inertiajs/react'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { SearchInput, Button, Badge } from '../../shared/components'
+import { SearchInput, Button, Badge, showConfirm } from '../../shared/components'
 import { Plus, Mail, Phone, MapPin, Store, Tag, X, Edit2, Trash2, UploadCloud, Info, Eye, EyeOff, Lock, Download, Printer, ChevronDown } from 'lucide-react'
 import api from '../../shared/services/api'
 import CustomerExportModal from './components/CustomerExportModal'
@@ -245,8 +245,13 @@ export default function CustomersIndex({ customers: initialCustomers, filters: i
         updateMutation.mutate({ id: editingCustomer.id, payload })
     }
 
-    const handleDelete = (id) => {
-        if (window.confirm('هل أنت متأكد من حذف هذا العميل؟')) {
+    const handleDelete = async (id) => {
+        const ok = await showConfirm({
+            title: 'حذف العميل',
+            message: 'هل أنت متأكد من حذف هذا العميل؟ لا يمكن التراجع عن هذا الإجراء.',
+            confirmLabel: 'حذف',
+        })
+        if (ok) {
             deleteMutation.mutate(id)
         }
     }

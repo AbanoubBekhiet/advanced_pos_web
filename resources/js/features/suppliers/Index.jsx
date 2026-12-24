@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { router } from '@inertiajs/react'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { SearchInput } from '../../shared/components'
+import { SearchInput, showConfirm } from '../../shared/components'
 import {
     Plus, Phone, MapPin, Trash2, Edit2, X,
     ShoppingCart, Eye, User, Truck, ClipboardCheck
@@ -190,8 +190,13 @@ export default function SuppliersIndex({ suppliers: initialSuppliers, filters: i
         updateMutation.mutate({ id: editingSupplier.id, payload: formData })
     }
 
-    const handleDelete = (id) => {
-        if (window.confirm('هل أنت متأكد من حذف بيانات هذا المورد؟')) {
+    const handleDelete = async (id) => {
+        const ok = await showConfirm({
+            title: 'حذف المورد',
+            message: 'هل أنت متأكد من حذف بيانات هذا المورد؟ لا يمكن التراجع عن هذا الإجراء.',
+            confirmLabel: 'حذف',
+        })
+        if (ok) {
             deleteMutation.mutate(id)
         }
     }

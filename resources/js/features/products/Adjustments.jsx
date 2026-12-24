@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { SearchInput } from '../../shared/components'
+import { SearchInput, showConfirm } from '../../shared/components'
 import ProductSearchSelect from '../../shared/components/ProductSearchSelect'
 import {
     SlidersHorizontal, TrendingDown, TrendingUp, Trash2, Check,
@@ -334,8 +334,13 @@ export default function ProductAdjustments() {
                                                     <button
                                                         type="button"
                                                         disabled={deleteMutation.isPending}
-                                                        onClick={() => {
-                                                            if (window.confirm('هل تريد إلغاء هذه التسوية وإرجاع الكمية والمكسب كما كان؟')) {
+                                                        onClick={async () => {
+                                                            const ok = await showConfirm({
+                                                                title: 'إلغاء التسوية',
+                                                                message: 'هل تريد إلغاء هذه التسوية وإرجاع الكمية والمكسب كما كان؟',
+                                                                confirmLabel: 'إلغاء التسوية',
+                                                            })
+                                                            if (ok) {
                                                                 deleteMutation.mutate(row.id)
                                                             }
                                                         }}

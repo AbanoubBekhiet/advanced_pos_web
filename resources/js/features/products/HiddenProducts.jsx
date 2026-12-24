@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@inertiajs/react'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { SearchInput } from '../../shared/components'
+import { SearchInput, showConfirm } from '../../shared/components'
 import CategoryFilter from './components/CategoryFilter'
 import { Eye, EyeOff, Trash2, X, ArrowRight, Package, RotateCcw } from 'lucide-react'
 import api, { getLogoUrl } from '../../shared/services/api'
@@ -123,14 +123,25 @@ export default function HiddenProducts() {
         },
     })
 
-    const handleRestore = (product) => {
-        if (window.confirm(`هل تريد استعادة المنتج «${product.name}» وإظهاره مرة أخرى في المنتجات والـ POS والموردين؟`)) {
+    const handleRestore = async (product) => {
+        const ok = await showConfirm({
+            title: 'استعادة المنتج',
+            message: `هل تريد استعادة المنتج «${product.name}» وإظهاره مرة أخرى في المنتجات والـ POS والموردين؟`,
+            confirmLabel: 'استعادة',
+            danger: false,
+        })
+        if (ok) {
             restoreMutation.mutate(product.id)
         }
     }
 
-    const handleDelete = (product) => {
-        if (window.confirm(`هل أنت متأكد من محاولة الحذف النهائي للمنتج «${product.name}»؟`)) {
+    const handleDelete = async (product) => {
+        const ok = await showConfirm({
+            title: 'حذف المنتج نهائياً',
+            message: `هل أنت متأكد من محاولة الحذف النهائي للمنتج «${product.name}»؟`,
+            confirmLabel: 'حذف',
+        })
+        if (ok) {
             deleteMutation.mutate(product.id)
         }
     }

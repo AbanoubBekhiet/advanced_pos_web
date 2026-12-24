@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CategoriesController;
+use App\Http\Controllers\UnitsController;
 use App\Http\Controllers\ProductsController;
 use App\Http\Controllers\ProductAdjustmentsController;
 use App\Http\Controllers\CustomersController;
@@ -51,6 +52,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Shared / Customer Endpoints
     Route::get('/products', [ProductsController::class, 'apiIndex']);
     Route::get('/categories', [CategoriesController::class, 'apiIndex']);
+    Route::get('/units', [UnitsController::class, 'apiIndex']);
     Route::get('/orders', [OrdersController::class, 'apiIndex']);
     Route::post('/orders', [OrdersController::class, 'apiStore']);
 
@@ -126,6 +128,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/categories/{category}', [CategoriesController::class, 'apiUpdate']);
         Route::delete('/categories/{category}', [CategoriesController::class, 'apiDestroy']);
 
+        // Units Management
+        Route::post('/units', [UnitsController::class, 'apiStore']);
+        Route::match(['put', 'post'], '/units/{unit}', [UnitsController::class, 'apiUpdate']);
+        Route::delete('/units/{unit}', [UnitsController::class, 'apiDestroy']);
+
         // Orders Management
 
         Route::get('/orders/{order}', [OrdersController::class, 'apiShow']);
@@ -179,6 +186,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/suppliers-orders/{order}', [SuppliersController::class, 'apiDestroyReceivedOrder']);
 
         Route::get('/suppliers-accounts', [SuppliersController::class, 'apiAccountsIndex']);
+        Route::post('/suppliers/export', [SuppliersController::class, 'exportExcel']);
+        Route::post('/suppliers/print', [SuppliersController::class, 'printView']);
         Route::get('/suppliers/{supplier}/account', [SuppliersController::class, 'apiAccountDetails']);
         Route::post('/suppliers/{supplier}/transaction', [SuppliersController::class, 'apiAddTransaction']);
 

@@ -5,9 +5,10 @@ import AppLayout from '../../shared/layouts/AppLayout'
 import { SearchInput } from '../../shared/components'
 import {
     Wallet, Building2, Phone, ChevronLeft,
-    ArrowDownCircle, ArrowUpCircle, X, Check, AlertCircle, TrendingUp
+    ArrowDownCircle, ArrowUpCircle, X, Check, AlertCircle, TrendingUp, Download
 } from 'lucide-react'
 import api from '../../shared/services/api'
+import SupplierExportModal from './components/SupplierExportModal'
 
 export default function SupplierAccounts({
     suppliers: initialSuppliers,
@@ -17,6 +18,7 @@ export default function SupplierAccounts({
 }) {
     const [search, setSearch] = useState(initialFilters?.search || '')
     const [alert, setAlert] = useState(null)
+    const [isExportModalOpen, setIsExportModalOpen] = useState(false)
 
     // React Query: Fetch Supplier Accounts
     const { data: accountsData, isLoading } = useQuery({
@@ -150,15 +152,29 @@ export default function SupplierAccounts({
                     </div>
                 )}
 
-                {/* Search */}
-                <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#EAE8E2]">
+                {/* Search & Export */}
+                <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#EAE8E2] flex flex-col sm:flex-row items-center gap-3">
                     <SearchInput
                         placeholder="البحث عن مورد بالاسم أو الهاتف أو المسؤول..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        className="w-full"
+                        className="w-full flex-1"
                     />
+                    <button
+                        type="button"
+                        onClick={() => setIsExportModalOpen(true)}
+                        className="w-full sm:w-auto px-5 py-2.5 rounded-xl font-bold text-sm border border-[#2E5A44] text-[#2E5A44] transition-all hover:bg-[#EEF4F1] active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                    >
+                        <Download className="w-4 h-4" />
+                        تصدير PDF / Excel
+                    </button>
                 </div>
+
+                <SupplierExportModal
+                    isOpen={isExportModalOpen}
+                    onClose={() => setIsExportModalOpen(false)}
+                    onAlert={setAlert}
+                />
 
                 {/* Suppliers List */}
                 {loadedSuppliers.length === 0 ? (

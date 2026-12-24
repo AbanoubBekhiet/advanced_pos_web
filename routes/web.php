@@ -43,6 +43,7 @@ Route::get('/customers/{customer}/account', fn ($customer) => Inertia::render('c
 Route::get('/customers/{customer}/orders', fn ($customer) => Inertia::render('customers/CustomerOrders', ['customer' => $customer]))->name('customers.orders');
 
 Route::get('/categories', fn () => Inertia::render('categories/Index'))->name('categories');
+Route::get('/units', fn () => Inertia::render('units/Index'))->name('units');
 
 Route::get('/suppliers', fn () => Inertia::render('suppliers/Index'))->name('suppliers');
 Route::get('/suppliers-orders', fn () => Inertia::render('suppliers/AllSupplierOrders'))->name('suppliers.all_orders');

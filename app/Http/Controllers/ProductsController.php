@@ -194,6 +194,41 @@ class ProductsController extends Controller
         ]);
     }
 
+    private function findBelowCostPriceErrors(float $costPrice, array $prices): array
+    {
+        if ($costPrice <= 0) {
+            return [];
+        }
+
+        $labels = [
+            'wholesale_price'       => 'سعر الجملة (الافتراضي)',
+            'retail_price'          => 'سعر التجزئة',
+            'super_wholesale_price' => 'جملة الجملة',
+            'app_price'             => 'سعر التطبيق',
+            'min_price'             => 'الحد الأدنى',
+        ];
+
+        $errors = [];
+        foreach ($labels as $field => $label) {
+            if (!array_key_exists($field, $prices) || $prices[$field] === null || $prices[$field] === '') {
+                continue;
+            }
+            $val = floatval($prices[$field]);
+            if ($val < $costPrice - 0.0001) {
+                $loss = number_format($costPrice - $val, 2, '.', '');
+                $costFmt = number_format($costPrice, 2, '.', '');
+                $valFmt = number_format($val, 2, '.', '');
+                $msg = "{$label} ({$valFmt} ج.م) أقل من سعر التكلفة ({$costFmt} ج.م) بخسارة {$loss} ج.م!";
+                $errors[$field] = $msg;
+                if ($field === 'wholesale_price') {
+                    $errors['price'] = $msg;
+                }
+            }
+        }
+
+        return $errors;
+    }
+
     public function store(Request $request){
         $request->validate([
             'name'                   => 'required|string|max:255',
@@ -205,7 +240,7 @@ class ProductsController extends Controller
             'min_price'              => 'nullable|numeric|min:0',
             'cost_price'             => 'nullable|numeric|min:0',
             'stock'                  => 'required|numeric|min:0',
-            'unit'                   => 'required|in:شكارة,علبة,كرتونة,شريط,دستة,لفة,قطعة',
+            'unit'                   => 'required|exists:units,name',
             'number_of_items_in_unit'=> 'required|integer|min:1',
             'category_id'            => 'required|exists:categories,id',
             'description'            => 'nullable|string',
@@ -216,6 +251,17 @@ class ProductsController extends Controller
             return redirect()->back();
         }
         $wholesalePrice = $request->filled('wholesale_price') ? floatval($request->wholesale_price) : floatval($request->price);
+        $costPrice = floatval($request->cost_price ?? 0);
+        $belowCostErrors = $this->findBelowCostPriceErrors($costPrice, [
+            'wholesale_price'       => $wholesalePrice,
+            'retail_price'          => $request->filled('retail_price') ? floatval($request->retail_price) : null,
+            'super_wholesale_price' => $request->filled('super_wholesale_price') ? floatval($request->super_wholesale_price) : null,
+            'app_price'             => $request->filled('app_price') ? floatval($request->app_price) : null,
+            'min_price'             => $request->filled('min_price') ? floatval($request->min_price) : null,
+        ]);
+        if (!empty($belowCostErrors)) {
+            throw \Illuminate\Validation\ValidationException::withMessages($belowCostErrors);
+        }
         $product = Product::create([
             'name'                   => $request->name,
             'price'                  => $wholesalePrice,
@@ -251,7 +297,7 @@ class ProductsController extends Controller
             'min_price'              => 'nullable|numeric|min:0',
             'cost_price'             => 'nullable|numeric|min:0',
             'stock'                  => 'required|numeric|min:0',
-            'unit'                   => 'required|in:شكارة,علبة,كرتونة,شريط,دستة,لفة,قطعة',
+            'unit'                   => 'required|exists:units,name',
             'number_of_items_in_unit'=> 'required|integer|min:1',
             'category_id'            => 'required|exists:categories,id',
             'description'            => 'nullable|string',
@@ -260,6 +306,17 @@ class ProductsController extends Controller
         
         $product = Product::findOrFail($id);
         $wholesalePrice = $request->filled('wholesale_price') ? floatval($request->wholesale_price) : floatval($request->price);
+        $costPrice = floatval($request->cost_price ?? 0);
+        $belowCostErrors = $this->findBelowCostPriceErrors($costPrice, [
+            'wholesale_price'       => $wholesalePrice,
+            'retail_price'          => $request->filled('retail_price') ? floatval($request->retail_price) : null,
+            'super_wholesale_price' => $request->filled('super_wholesale_price') ? floatval($request->super_wholesale_price) : null,
+            'app_price'             => $request->filled('app_price') ? floatval($request->app_price) : null,
+            'min_price'             => $request->filled('min_price') ? floatval($request->min_price) : null,
+        ]);
+        if (!empty($belowCostErrors)) {
+            throw \Illuminate\Validation\ValidationException::withMessages($belowCostErrors);
+        }
         $product->update([
             'name'                   => $request->name,
             'price'                  => $wholesalePrice,
@@ -375,7 +432,7 @@ class ProductsController extends Controller
 
             $imported = 0;
             $skipped  = 0;
-            $validUnits = ['شكارة', 'علبة', 'كرتونة', 'شريط', 'دستة', 'لفة', 'قطعة'];
+            $defaultUnit = \App\Models\Unit::query()->value('name') ?: 'علبة';
             $seenBarcodes = array_flip(
                 Product::whereNotNull('barcode')->pluck('barcode')->all()
             );
@@ -412,8 +469,9 @@ class ProductsController extends Controller
 
                 $costPrice      = isset($map['cost_price']) && isset($row[$map['cost_price']]) ? floatval(trim($row[$map['cost_price']] ?? '0')) : 0;
                 $stock          = isset($map['stock']) && isset($row[$map['stock']]) ? floatval(trim($row[$map['stock']] ?? '0')) : 0;
-                $unit           = isset($map['unit']) && isset($row[$map['unit']]) ? trim($row[$map['unit']] ?? '') : 'علبة';
-                if (!in_array($unit, $validUnits)) { $unit = 'علبة'; }
+                $unit           = isset($map['unit']) && isset($row[$map['unit']]) ? trim($row[$map['unit']] ?? '') : $defaultUnit;
+                if ($unit === '') { $unit = $defaultUnit; }
+                \App\Models\Unit::firstOrCreate(['name' => $unit]);
                 $numberOfItems  = isset($map['number_of_items_in_unit']) && isset($row[$map['number_of_items_in_unit']]) ? intval(trim($row[$map['number_of_items_in_unit']] ?? '1')) : 1;
                 $description    = isset($map['description']) && isset($row[$map['description']]) ? trim($row[$map['description']] ?? '') : null;
 
@@ -657,7 +715,7 @@ class ProductsController extends Controller
             'min_price'              => 'nullable|numeric|min:0',
             'cost_price'             => 'nullable|numeric|min:0',
             'stock'                  => 'required|numeric|min:0',
-            'unit'                   => 'required|string|max:50',
+            'unit'                   => 'required|exists:units,name',
             'number_of_items_in_unit'=> 'required|integer|min:1',
             'category_id'            => 'required|exists:categories,id',
             'description'            => 'nullable|string',
@@ -676,6 +734,21 @@ class ProductsController extends Controller
         }
 
         $wholesalePrice = $request->filled('wholesale_price') ? floatval($request->wholesale_price) : floatval($request->price);
+        $costPrice = floatval($request->cost_price ?? 0);
+        $belowCostErrors = $this->findBelowCostPriceErrors($costPrice, [
+            'wholesale_price'       => $wholesalePrice,
+            'retail_price'          => $request->filled('retail_price') ? floatval($request->retail_price) : null,
+            'super_wholesale_price' => $request->filled('super_wholesale_price') ? floatval($request->super_wholesale_price) : null,
+            'app_price'             => $request->filled('app_price') ? floatval($request->app_price) : null,
+            'min_price'             => $request->filled('min_price') ? floatval($request->min_price) : null,
+        ]);
+        if (!empty($belowCostErrors)) {
+            return response()->json([
+                'success' => false,
+                'message' => implode(' — ', array_unique(array_values($belowCostErrors))),
+                'errors'  => $belowCostErrors,
+            ], 422);
+        }
 
         $product = Product::create([
             'name'                   => $request->name,
@@ -729,7 +802,7 @@ class ProductsController extends Controller
             'min_price'              => 'nullable|numeric|min:0',
             'cost_price'             => 'nullable|numeric|min:0',
             'stock'                  => 'nullable|numeric|min:0',
-            'unit'                   => 'nullable|string|max:50',
+            'unit'                   => 'sometimes|required|exists:units,name',
             'number_of_items_in_unit'=> 'nullable|integer|min:1',
             'category_id'            => 'nullable|exists:categories,id',
             'description'            => 'nullable|string',
@@ -793,6 +866,26 @@ class ProductsController extends Controller
         }
         if ($request->has('max_app_order_quantity')) {
             $fields['max_app_order_quantity'] = $request->filled('max_app_order_quantity') ? intval($request->max_app_order_quantity) : null;
+        }
+
+        $priceRelatedKeys = ['cost_price', 'price', 'wholesale_price', 'retail_price', 'super_wholesale_price', 'app_price', 'min_price'];
+        if ($request->hasAny($priceRelatedKeys)) {
+            $effectiveCost = array_key_exists('cost_price', $fields) ? floatval($fields['cost_price']) : floatval($product->cost_price ?? 0);
+            $effectivePrices = [
+                'wholesale_price'       => array_key_exists('wholesale_price', $fields) ? $fields['wholesale_price'] : ($product->wholesale_price ?? $product->price),
+                'retail_price'          => array_key_exists('retail_price', $fields) ? $fields['retail_price'] : $product->retail_price,
+                'super_wholesale_price' => array_key_exists('super_wholesale_price', $fields) ? $fields['super_wholesale_price'] : $product->super_wholesale_price,
+                'app_price'             => array_key_exists('app_price', $fields) ? $fields['app_price'] : $product->app_price,
+                'min_price'             => array_key_exists('min_price', $fields) ? $fields['min_price'] : $product->min_price,
+            ];
+            $belowCostErrors = $this->findBelowCostPriceErrors($effectiveCost, $effectivePrices);
+            if (!empty($belowCostErrors)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => implode(' — ', array_unique(array_values($belowCostErrors))),
+                    'errors'  => $belowCostErrors,
+                ], 422);
+            }
         }
 
         if (!empty($fields)) {
@@ -915,7 +1008,7 @@ class ProductsController extends Controller
 
             $imported = 0;
             $skipped  = 0;
-            $validUnits = ['شكارة', 'علبة', 'كرتونة', 'شريط', 'دستة', 'لفة', 'قطعة'];
+            $defaultUnit = \App\Models\Unit::query()->value('name') ?: 'علبة';
             $seenBarcodes = array_flip(
                 Product::whereNotNull('barcode')->pluck('barcode')->all()
             );
@@ -952,8 +1045,9 @@ class ProductsController extends Controller
 
                 $costPrice      = isset($map['cost_price']) && isset($row[$map['cost_price']]) ? floatval(trim($row[$map['cost_price']] ?? '0')) : 0;
                 $stock          = isset($map['stock']) && isset($row[$map['stock']]) ? floatval(trim($row[$map['stock']] ?? '0')) : 0;
-                $unit           = isset($map['unit']) && isset($row[$map['unit']]) ? trim($row[$map['unit']] ?? '') : 'علبة';
-                if (!in_array($unit, $validUnits)) { $unit = 'علبة'; }
+                $unit           = isset($map['unit']) && isset($row[$map['unit']]) ? trim($row[$map['unit']] ?? '') : $defaultUnit;
+                if ($unit === '') { $unit = $defaultUnit; }
+                \App\Models\Unit::firstOrCreate(['name' => $unit]);
                 $numberOfItems  = isset($map['number_of_items_in_unit']) && isset($row[$map['number_of_items_in_unit']]) ? intval(trim($row[$map['number_of_items_in_unit']] ?? '1')) : 1;
                 $description    = isset($map['description']) && isset($row[$map['description']]) ? trim($row[$map['description']] ?? '') : null;
 

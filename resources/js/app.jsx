@@ -2,6 +2,7 @@ import '../css/app.css'
 import { createInertiaApp } from '@inertiajs/react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { GlobalConfirmHost } from './shared/components/ConfirmDialog'
 
 const queryClientOptions = {
     defaultOptions: {
@@ -25,6 +26,7 @@ createInertiaApp({
         const app = (
             <QueryClientProvider client={queryClient}>
                 <App {...props} />
+                <GlobalConfirmHost />
             </QueryClientProvider>
         )
 

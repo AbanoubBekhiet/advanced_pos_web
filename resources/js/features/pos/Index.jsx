@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { usePage, router } from '@inertiajs/react'
-import { SearchInput } from '../../shared/components'
+import { SearchInput, showConfirm } from '../../shared/components'
 import Cart from './components/Cart'
 import POSProductCard from './components/POSProductCard'
 import PendingCartsPanel from './components/PendingCartsPanel'
@@ -948,7 +948,7 @@ export default function POSIndex({
     }
 
     // Complete order
-    const handleCompleteOrder = (customer, paymentType = 'كاش', paidAmount = 0) => {
+    const handleCompleteOrder = (customer, paymentType = 'كاش', paidAmount = 0, orderMeta = {}) => {
         if (cart.length === 0 || completeOrderMutation.isPending) return
         const invalidMinItem = cart.find(
             i => i.min_price !== null && i.min_price !== undefined && parseFloat(i.price) < parseFloat(i.min_price)
@@ -961,6 +961,8 @@ export default function POSIndex({
             return
         }
         const total = cart.reduce((s, i) => s + i.price * i.quantity, 0)
+        const discount = parseFloat(orderMeta?.discount || 0) || 0
+        const netTotal = Math.max(0, total - discount)
 
         completeOrderMutation.mutate({
             customer_id: customer.id,
@@ -970,8 +972,12 @@ export default function POSIndex({
                 price: item.price
             })),
             total_price: parseFloat(total.toFixed(2)),
+            discount: parseFloat(discount.toFixed(2)),
+            discount_type: orderMeta?.discount_type || 'amount',
+            discount_value: orderMeta?.discount_value ?? 0,
+            notes: orderMeta?.notes || '',
             payment_type: paymentType,
-            paid_amount: paymentType === 'آجل' ? paidAmount : parseFloat(total.toFixed(2)),
+            paid_amount: paymentType === 'آجل' ? paidAmount : parseFloat(netTotal.toFixed(2)),
             original_order_id: editingOrderId || undefined,
             original_created_at: editingOrderCreatedAt || undefined,
             created_at: isOrderDateDirty && customOrderDate ? customOrderDate : undefined,
@@ -1110,11 +1116,12 @@ export default function POSIndex({
 
     // Print the current cart as a draft invoice: nothing is saved and stock is not deducted
     const [isPrintingDraft, setIsPrintingDraft] = useState(false)
-    const handlePrintDraft = async () => {
+    const handlePrintDraft = async (draftMeta = {}) => {
         if (cart.length === 0 || isPrintingDraft) return
         setIsPrintingDraft(true)
         try {
             const total = cart.reduce((s, i) => s + parseFloat(i.price || 0) * parseFloat(i.quantity || 0), 0)
+            const discount = parseFloat(draftMeta?.discount || 0) || 0
             const orderLike = {
                 id: 'مسودة',
                 order_number: 'مسودة',
@@ -1127,13 +1134,14 @@ export default function POSIndex({
                 items: cart,
                 total,
                 total_price: total,
-                discount: 0,
-                net_total: total,
+                discount,
+                net_total: Math.max(0, total - discount),
                 payment_type: 'مسودة',
                 is_draft: true,
                 paid_amount: 0,
                 previous_balance: 0,
                 credit_used: 0,
+                notes: draftMeta?.notes || '',
             }
             await silentPrint((s) => buildPrintHTML(orderLike, s), appSettings || {})
         } catch (err) {
@@ -1143,8 +1151,16 @@ export default function POSIndex({
         }
     }
 
-    const handleGoToAllOrders = () => {
-        if (editingOrder && !window.confirm(`أنت حالياً في وضع تعديل الطلب (${editingOrder}). هل تريد الخروج والذهاب لصفحة الطلبات؟`)) return
+    const handleGoToAllOrders = async () => {
+        if (editingOrder) {
+            const ok = await showConfirm({
+                title: 'مغادرة وضع التعديل',
+                message: `أنت حالياً في وضع تعديل الطلب (${editingOrder}). هل تريد الخروج والذهاب لصفحة الطلبات؟`,
+                confirmLabel: 'خروج',
+                danger: false,
+            })
+            if (!ok) return
+        }
         window.location.href = '/orders'
     }
 
@@ -1278,9 +1294,15 @@ export default function POSIndex({
                 <div className="flex items-center gap-2 flex-shrink-0">
                     <button
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                             if (editingOrder) {
-                                if (window.confirm(`أنت حالياً في وضع تعديل الطلب (${editingOrder}). هل تريد الخروج والعودة لصفحة الطلبات؟`)) {
+                                const ok = await showConfirm({
+                                    title: 'مغادرة وضع التعديل',
+                                    message: `أنت حالياً في وضع تعديل الطلب (${editingOrder}). هل تريد الخروج والعودة لصفحة الطلبات؟`,
+                                    confirmLabel: 'خروج',
+                                    danger: false,
+                                })
+                                if (ok) {
                                     window.location.href = '/orders'
                                 }
                                 return

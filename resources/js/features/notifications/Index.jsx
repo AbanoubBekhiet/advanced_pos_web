@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppLayout from '../../shared/layouts/AppLayout'
+import { showConfirm } from '../../shared/components'
 import { Bell, Send, Users, User, X, CheckCircle2, AlertTriangle, Search, Loader2, Trash2 } from 'lucide-react'
 import api from '../../shared/services/api'
 
@@ -87,8 +88,13 @@ export default function NotificationsIndex() {
         },
     })
 
-    const handleDelete = (notification) => {
-        if (window.confirm(`هل أنت متأكد من حذف الإشعار "${notification.title}"؟`)) {
+    const handleDelete = async (notification) => {
+        const ok = await showConfirm({
+            title: 'حذف الإشعار',
+            message: `هل أنت متأكد من حذف الإشعار "${notification.title}"؟`,
+            confirmLabel: 'حذف',
+        })
+        if (ok) {
             deleteMutation.mutate(notification.id)
         }
     }

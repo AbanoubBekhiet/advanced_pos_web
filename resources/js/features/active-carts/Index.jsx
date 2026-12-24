@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { SearchInput } from '../../shared/components'
+import { SearchInput, showConfirm } from '../../shared/components'
 import { 
     ShoppingCart, 
     Store, 
@@ -542,8 +542,14 @@ export default function ActiveCartsIndex() {
                                             معاينة وتعديل
                                         </button>
                                         <button
-                                            onClick={() => {
-                                                if (window.confirm(`هل أنت متأكد من إتمام الطلب للعميل "${cartEntry.user.name}" بإجمالي ${formatCurrency(cartTotalPrice)} ج.م؟`)) {
+                                            onClick={async () => {
+                                                const ok = await showConfirm({
+                                                    title: 'إتمام الطلب',
+                                                    message: `هل أنت متأكد من إتمام الطلب للعميل "${cartEntry.user.name}" بإجمالي ${formatCurrency(cartTotalPrice)} ج.م؟`,
+                                                    confirmLabel: 'إتمام الطلب',
+                                                    danger: false,
+                                                })
+                                                if (ok) {
                                                     checkoutCartMutation.mutate(cartEntry.user.id)
                                                 }
                                             }}
@@ -783,8 +789,13 @@ export default function ActiveCartsIndex() {
                                         </span>
                                     </div>
                                     <button 
-                                        onClick={() => {
-                                            if (window.confirm('هل أنت متأكد من تفريغ سلة هذا العميل بالكامل؟')) {
+                                        onClick={async () => {
+                                            const ok = await showConfirm({
+                                                title: 'تفريغ السلة',
+                                                message: 'هل أنت متأكد من تفريغ سلة هذا العميل بالكامل؟',
+                                                confirmLabel: 'تفريغ',
+                                            })
+                                            if (ok) {
                                                 clearCartMutation.mutate(viewingCart.user.id);
                                             }
                                         }}
@@ -849,10 +860,15 @@ export default function ActiveCartsIndex() {
                                                             {item.quantity}
                                                         </span>
                                                         <button
-                                                            onClick={() => {
+                                                            onClick={async () => {
                                                                 const newQty = Number(item.quantity) - 1
                                                                 if (newQty <= 0) {
-                                                                    if (window.confirm('هل تريد حذف هذا المنتج من السلة؟')) {
+                                                                    const ok = await showConfirm({
+                                                                        title: 'حذف المنتج',
+                                                                        message: 'هل تريد حذف هذا المنتج من السلة؟',
+                                                                        confirmLabel: 'حذف',
+                                                                    })
+                                                                    if (ok) {
                                                                         removeCartItemMutation.mutate({ userId: viewingCart.user.id, productId: item.id })
                                                                     }
                                                                 } else {
@@ -922,8 +938,14 @@ export default function ActiveCartsIndex() {
                                             </span>
                                         </div>
                                         <button
-                                            onClick={() => {
-                                                if (window.confirm(`هل أنت متأكد من إتمام الطلب للعميل "${viewingCart.user.name}" بإجمالي ${formatCurrency(modalTotalPrice)} ج.م وتحويله إلى طلب مؤكد؟`)) {
+                                            onClick={async () => {
+                                                const ok = await showConfirm({
+                                                    title: 'إتمام الطلب',
+                                                    message: `هل أنت متأكد من إتمام الطلب للعميل "${viewingCart.user.name}" بإجمالي ${formatCurrency(modalTotalPrice)} ج.م وتحويله إلى طلب مؤكد؟`,
+                                                    confirmLabel: 'إتمام الطلب',
+                                                    danger: false,
+                                                })
+                                                if (ok) {
                                                     checkoutCartMutation.mutate(viewingCart.user.id)
                                                 }
                                             }}

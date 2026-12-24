@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppLayout from '../../shared/layouts/AppLayout'
+import { showConfirm } from '../../shared/components'
 import { Plus, Trash2, X, MapPin, AlertTriangle, CheckCircle2, XCircle, Edit } from 'lucide-react'
 import api from '../../shared/services/api'
 
@@ -195,8 +196,13 @@ export default function RegionsIndex() {
                                             <Edit className="w-4 h-4" />
                                         </button>
                                         <button
-                                            onClick={() => {
-                                                if (window.confirm('هل أنت متأكد من حذف هذه المنطقة؟')) {
+                                            onClick={async () => {
+                                                const ok = await showConfirm({
+                                                    title: 'حذف المنطقة',
+                                                    message: 'هل أنت متأكد من حذف هذه المنطقة؟',
+                                                    confirmLabel: 'حذف',
+                                                })
+                                                if (ok) {
                                                     deleteMutation.mutate(region.id)
                                                 }
                                             }}

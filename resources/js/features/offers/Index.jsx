@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { Button, SearchInput } from '../../shared/components'
+import { Button, SearchInput, showConfirm } from '../../shared/components'
 import { Plus, Trash2, X, Tag, Clock, Package, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react'
 import api, { getLogoUrl } from '../../shared/services/api'
 
@@ -214,8 +214,13 @@ export default function OffersIndex() {
                                     </div>
 
                                     <button
-                                        onClick={() => {
-                                            if (confirm('هل أنت متأكد من حذف هذا العرض نهائياً؟')) {
+                                        onClick={async () => {
+                                            const ok = await showConfirm({
+                                                title: 'حذف العرض',
+                                                message: 'هل أنت متأكد من حذف هذا العرض نهائياً؟',
+                                                confirmLabel: 'حذف',
+                                            })
+                                            if (ok) {
                                                 deleteMutation.mutate(offer.id)
                                             }
                                         }}

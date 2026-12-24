@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { SearchInput } from '../../shared/components'
+import { SearchInput, showConfirm } from '../../shared/components'
 import {
     Plus, ShieldCheck, Mail, Trash2, Edit2, X,
     Check, AlertCircle, Shield, Calendar
@@ -214,8 +214,13 @@ export default function SubAdminsIndex() {
         }
     })
 
-    const handleDelete = (id, name) => {
-        if (window.confirm(`هل أنت متأكد من حذف الموظف: ${name}؟`)) {
+    const handleDelete = async (id, name) => {
+        const ok = await showConfirm({
+            title: 'حذف الموظف',
+            message: `هل أنت متأكد من حذف الموظف: ${name}؟`,
+            confirmLabel: 'حذف',
+        })
+        if (ok) {
             deleteMutation.mutate(id)
         }
     }

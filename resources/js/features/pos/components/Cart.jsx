@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import CartItem from './CartItem'
-import { ShoppingBag, Trash2, User, Pause, Search, X, ChevronDown, AlertCircle, CheckCircle, Eye, EyeOff, CreditCard, Banknote, RefreshCw, RotateCcw, CalendarClock, Printer } from 'lucide-react'
+import { showConfirm } from '../../../shared/components'
+import { ShoppingBag, Trash2, User, Pause, Search, X, ChevronDown, AlertCircle, AlertTriangle, CheckCircle, Eye, EyeOff, CreditCard, Banknote, RefreshCw, RotateCcw, CalendarClock, Printer, Tag, StickyNote } from 'lucide-react'
 
 function getNowLocalDateTime() {
     const d = new Date()
@@ -44,7 +45,16 @@ export default function Cart({
     onPrintDraft = null,
     isPrinting = false,
 }) {
-    const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+    const [discountType, setDiscountType] = useState('amount') // 'amount' | 'percent'
+    const [discountValue, setDiscountValue] = useState('')
+    const [orderNotes, setOrderNotes] = useState('')
+
+    const parsedDiscountValue = Math.max(0, parseFloat(discountValue || '0') || 0)
+    const discountAmount = discountType === 'percent'
+        ? Math.round(subtotal * Math.min(100, parsedDiscountValue)) / 100
+        : Math.round(Math.min(subtotal, parsedDiscountValue) * 100) / 100
+    const total = Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100)
     const belowMinItem = items.find(
         item => item.min_price !== null && item.min_price !== undefined && parseFloat(item.price) < parseFloat(item.min_price)
     )
@@ -53,7 +63,7 @@ export default function Cart({
         const cost = parseFloat(item.cost_price || 0)
         const price = parseFloat(item.price || 0)
         return sum + (price - cost) * item.quantity
-    }, 0)
+    }, 0) - discountAmount
 
     const [showBenefits, setShowBenefits] = useState(allowShowProfit)
 
@@ -72,6 +82,8 @@ export default function Cart({
     const [errorMessage, setErrorMessage]         = useState('')
     const [paymentType, setPaymentType]           = useState(defaultPaymentType)
     const [paidAmount, setPaidAmount]             = useState('')
+    const [cashReceived, setCashReceived]         = useState('')
+    const [cashWarning, setCashWarning]           = useState(null)
 
     useEffect(() => {
         setPaymentType(defaultPaymentType)
@@ -81,10 +93,16 @@ export default function Cart({
         if (items.length === 0) {
             setPaymentType(defaultPaymentType)
             setPaidAmount('')
+            setCashReceived('')
+            setCashWarning(null)
+            setDiscountType('amount')
+            setDiscountValue('')
+            setOrderNotes('')
         }
     }, [items.length, defaultPaymentType])
 
     const dropdownRef = useRef(null)
+    const cashInputRef = useRef(null)
 
     const tierSwitcher = onPriceTierChange ? (
         <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#FAF9F6] border border-[#EAE8E2] flex-shrink-0">
@@ -160,8 +178,25 @@ export default function Cart({
             setTimeout(() => setSaveError(false), 3000)
             return
         }
+        if (paymentType === 'كاش' && cashReceived !== '') {
+            const cashVal = parseFloat(cashReceived)
+            if (!isNaN(cashVal) && cashVal + 0.0001 < total) {
+                setCashWarning({
+                    total,
+                    paid: cashVal,
+                    shortage: Math.round((total - cashVal) * 100) / 100,
+                })
+                return
+            }
+        }
         const paid = paymentType === 'كاش' ? total : parseFloat(paidAmount || '0')
-        onCompleteOrder?.(selectedCustomer, paymentType, paid)
+        onCompleteOrder?.(selectedCustomer, paymentType, paid, {
+            subtotal: parseFloat(subtotal.toFixed(2)),
+            discount: discountAmount,
+            discount_type: discountType,
+            discount_value: parsedDiscountValue,
+            notes: orderNotes.trim(),
+        })
     }
 
     useEffect(() => {
@@ -275,7 +310,13 @@ export default function Cart({
                 {items.length === 0 && tierSwitcher && (
                     <div className="flex-1 flex items-center gap-1.5 min-w-0">{tierSwitcher}</div>
                 )}
-                <div className="flex items-center gap-0.5 flex-shrink-0 mr-auto">
+                <div className="flex items-center gap-1 flex-shrink-0 mr-auto">
+                    {allowShowProfit && items.length > 0 && showBenefits && (
+                        <div className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-[#EEF4F1] text-[#2E5A44] border border-[#ADCBBB] whitespace-nowrap">
+                            <span>الربح:</span>
+                            <span className="font-bold font-mono">{benefits.toFixed(2)} ج</span>
+                        </div>
+                    )}
                     {allowShowProfit && items.length > 0 && (
                         <button
                             onClick={toggleBenefits}
@@ -287,12 +328,17 @@ export default function Cart({
                     )}
                     {items.length > 0 && (
                         <button
-                            onClick={() => {
+                            onClick={async () => {
                                 if (editingOrder) {
                                     onFullReturnPrompt?.()
                                     return
                                 }
-                                if (window.confirm('هل أنت متأكد من تفريغ السلة بالكامل؟')) {
+                                const ok = await showConfirm({
+                                    title: 'تفريغ السلة',
+                                    message: 'هل أنت متأكد من تفريغ السلة بالكامل؟',
+                                    confirmLabel: 'تفريغ',
+                                })
+                                if (ok) {
                                     onClear();
                                 }
                             }}
@@ -306,7 +352,7 @@ export default function Cart({
             </div>
 
             {/* ── Customer Searchable Dropdown ── */}
-            <div className="p-3 border-b border-[#FAF9F6] bg-[#FAF9F6]/50">
+            <div className="px-3 py-0 border-b border-[#FAF9F6] bg-[#FAF9F6]/50">
                 <div className="relative" ref={dropdownRef}>
 
                     {/* Trigger */}
@@ -322,7 +368,7 @@ export default function Cart({
                         <button
                             type="button"
                             onClick={() => setShowDropdown(v => !v)}
-                            className="flex-1 flex items-center gap-2 px-3 py-2 text-right min-w-0 focus:outline-none cursor-pointer"
+                            className="flex-1 flex items-center gap-2 px-3 py-1 text-right min-w-0 focus:outline-none cursor-pointer"
                         >
                             <User className="w-4 h-4 text-[#9A978F] flex-shrink-0" />
                             <span className={`flex-1 text-right font-semibold flex items-center justify-between gap-2 min-w-0 ${selectedCustomer ? 'text-[#1A2D23]' : 'text-[#9A978F]'}`}>
@@ -501,27 +547,170 @@ export default function Cart({
 
             {/* ── Footer ── */}
             {items.length > 0 && (
-                <div className="border-t border-[#EAE8E2] px-4 py-2.5 space-y-2">
+                <div className="border-t border-[#EAE8E2] px-4 py-1.5 space-y-1">
 
-                    {/* Total (Right) & Profit (Left) row */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-[#1A2D23]">الإجمالي الكلي:</span>
-                            <span className="text-lg font-bold text-[#2E5A44]">{total.toFixed(2)} ج</span>
-                            {paymentType === 'آجل' && paidAmount && (
-                                <span className="text-[10px] text-[#9A978F]">
-                                    (دين: <span className="font-bold text-[#C0392B]">{(total - parseFloat(paidAmount || '0')).toFixed(2)} ج</span>)
-                                </span>
+                    {/* Compact Discount & Order Note Row */}
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
+                        <div className="sm:col-span-5 flex items-center gap-1 rounded-xl border border-[#EAE8E2] bg-[#FAF9F6] px-1.5 py-1">
+                            <Tag className="w-3.5 h-3.5 text-[#C0392B] flex-shrink-0" />
+                            <div className="flex rounded-lg border border-[#E2E0DA] overflow-hidden flex-shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setDiscountType('amount')}
+                                    className={`px-1.5 py-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                                        discountType === 'amount' ? 'bg-[#2E5A44] text-white' : 'bg-white text-[#5C5950]'
+                                    }`}
+                                    title="خصم بالقيمة (ج.م)"
+                                >
+                                    ج.م
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setDiscountType('percent')}
+                                    className={`px-1.5 py-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                                        discountType === 'percent' ? 'bg-[#2E5A44] text-white' : 'bg-white text-[#5C5950]'
+                                    }`}
+                                    title="خصم بالنسبة (%)"
+                                >
+                                    %
+                                </button>
+                            </div>
+                            <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                max={discountType === 'percent' ? 100 : subtotal}
+                                value={discountValue}
+                                onChange={(e) => setDiscountValue(e.target.value)}
+                                onWheel={(e) => e.target.blur()}
+                                placeholder="خصم"
+                                className="w-full min-w-0 bg-transparent text-xs font-bold text-[#1A2D23] focus:outline-none text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            />
+                            {discountAmount > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setDiscountValue('')}
+                                    className="text-[#9A978F] hover:text-[#C0392B] flex-shrink-0 cursor-pointer"
+                                    title="إزالة الخصم"
+                                >
+                                    <X className="w-3 h-3" />
+                                </button>
                             )}
                         </div>
 
-                        {allowShowProfit && showBenefits && (
-                            <div className="flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#EEF4F1] text-[#2E5A44] border border-[#ADCBBB]">
-                                <span>أرباح الطلب:</span>
-                                <span className="font-bold">{benefits.toFixed(2)} ج.م</span>
-                            </div>
-                        )}
+                        <div className="sm:col-span-7 flex items-center gap-1.5 rounded-xl border border-[#EAE8E2] bg-[#FAF9F6] px-2.5 py-1">
+                            <StickyNote className="w-3.5 h-3.5 text-[#2E5A44] flex-shrink-0" />
+                            <input
+                                type="text"
+                                maxLength={1000}
+                                value={orderNotes}
+                                onChange={(e) => setOrderNotes(e.target.value)}
+                                placeholder="ملاحظة على الطلب (تُطبع أسفل الفاتورة)..."
+                                className="w-full min-w-0 bg-transparent text-xs font-medium text-[#1A2D23] placeholder-[#9A978F] focus:outline-none text-right"
+                            />
+                            {orderNotes && (
+                                <button
+                                    type="button"
+                                    onClick={() => setOrderNotes('')}
+                                    className="text-[#9A978F] hover:text-[#C0392B] flex-shrink-0 cursor-pointer"
+                                    title="مسح الملاحظة"
+                                >
+                                    <X className="w-3 h-3" />
+                                </button>
+                            )}
+                        </div>
                     </div>
+
+                    {/* Total (Right) | Cash Paid (Center) | Customer Change (Left) */}
+                    {paymentType === 'كاش' ? (() => {
+                        const hasCashInput = cashReceived !== '' && !isNaN(parseFloat(cashReceived))
+                        const cashVal = hasCashInput ? parseFloat(cashReceived) : 0
+                        const diff = Math.round((cashVal - total) * 100) / 100
+                        const isEnough = hasCashInput && diff >= 0
+                        return (
+                                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#FAF9F6] border border-[#EAE8E2] flex-wrap sm:flex-nowrap">
+                                    {/* Right (Start in RTL): Grand Total */}
+                                    <div className="flex items-center gap-1.5 min-w-0 flex-shrink-0">
+                                        <span className="text-xs font-bold text-[#1A2D23] whitespace-nowrap">
+                                            {discountAmount > 0 ? 'الصافي:' : 'الإجمالي الكلي:'}
+                                        </span>
+                                        {discountAmount > 0 && (
+                                            <span className="text-[10px] text-[#9A978F] flex items-center gap-0.5 whitespace-nowrap">
+                                                <span className="line-through">{subtotal.toFixed(2)}</span>
+                                                <span className="text-[#C0392B] font-bold">(-{discountAmount.toFixed(2)})</span>
+                                            </span>
+                                        )}
+                                        <span className="text-base font-extrabold text-[#2E5A44] font-mono whitespace-nowrap">
+                                            {total.toFixed(2)} <span className="text-xs font-bold font-sans">ج</span>
+                                        </span>
+                                    </div>
+
+                                    {/* Center: Paid Amount Input */}
+                                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                                        <Banknote className="w-3.5 h-3.5 text-[#2E5A44] flex-shrink-0" />
+                                        <label className="text-[11px] font-bold text-[#5C5950] whitespace-nowrap">المدفوع:</label>
+                                        <div className="flex items-center gap-1 bg-white border border-[#D6D4CE] rounded-lg px-2 py-0.5 focus-within:border-[#2E5A44]">
+                                            <input
+                                                ref={cashInputRef}
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                value={cashReceived}
+                                                onChange={(e) => setCashReceived(e.target.value)}
+                                                onWheel={(e) => e.target.blur()}
+                                                placeholder="0.00"
+                                                className="w-20 text-xs font-bold text-[#1A2D23] focus:outline-none text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                            />
+                                            <span className="text-[10px] font-bold text-[#9A978F]">ج</span>
+                                            {cashReceived !== '' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setCashReceived('')}
+                                                    className="text-[#9A978F] hover:text-[#C0392B] cursor-pointer"
+                                                    title="مسح"
+                                                >
+                                                    <X className="w-3 h-3" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Left (End in RTL): Customer Change */}
+                                    <div
+                                        className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border flex-shrink-0 whitespace-nowrap ${
+                                            !hasCashInput
+                                                ? 'bg-white border-[#EAE8E2] text-[#9A978F]'
+                                                : isEnough
+                                                ? 'bg-[#EAF6EE] border-[#ADCBBB] text-[#2E5A44]'
+                                                : 'bg-[#FDEEEC] border-[#F5C2C0] text-[#C0392B]'
+                                        }`}
+                                    >
+                                        <span>{!hasCashInput ? 'باقي العميل:' : isEnough ? 'باقي العميل:' : 'المتبقي:'}</span>
+                                        <span className="font-mono text-sm">
+                                            {!hasCashInput ? '—' : `${Math.abs(diff).toFixed(2)} ج`}
+                                        </span>
+                                    </div>
+                                </div>
+                        )
+                    })() : (
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2">
+                                <span className="text-sm font-bold text-[#1A2D23]">{discountAmount > 0 ? 'الصافي بعد الخصم:' : 'الإجمالي الكلي:'}</span>
+                                {discountAmount > 0 && (
+                                    <span className="text-[11px] text-[#9A978F] flex items-center gap-1">
+                                        <span className="line-through">{subtotal.toFixed(2)}</span>
+                                        <span className="text-[#C0392B] font-bold">(-{discountAmount.toFixed(2)})</span>
+                                    </span>
+                                )}
+                                <span className="text-lg font-bold text-[#2E5A44]">{total.toFixed(2)} ج</span>
+                                {paymentType === 'آجل' && paidAmount && (
+                                    <span className="text-[10px] text-[#9A978F]">
+                                        (دين: <span className="font-bold text-[#C0392B]">{(total - parseFloat(paidAmount || '0')).toFixed(2)} ج</span>)
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    )}
 
                     {/* Action buttons row: Complete Order (Right) & Save Pending Cart (Left) */}
                     {belowMinItem && (
@@ -570,7 +759,10 @@ export default function Cart({
                         {!editingOrder && onPrintDraft && (
                             <button
                                 type="button"
-                                onClick={onPrintDraft}
+                                onClick={() => onPrintDraft({
+                                    discount: discountAmount,
+                                    notes: orderNotes.trim(),
+                                })}
                                 disabled={isSaving || isPrinting}
                                 className="flex-shrink-0 flex items-center justify-center py-2.5 px-3.5 rounded-xl bg-[#EAE8E2] hover:bg-[#D6D4CE] text-[#5C5950] transition-all duration-150 active:scale-95 disabled:opacity-60 cursor-pointer"
                                 title="طباعة الفاتورة بدون تسجيل الطلب أو خصم المخزون"
@@ -591,6 +783,80 @@ export default function Cart({
                                 إرجاع الطلب بالكامل ({editingOrder})
                             </button>
                         )}
+                    </div>
+                </div>
+            )}
+
+            {cashWarning && (
+                <div
+                    className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm animate-fade-in"
+                    onClick={() => {
+                        setCashWarning(null)
+                        setTimeout(() => cashInputRef.current?.focus(), 0)
+                    }}
+                    dir="rtl"
+                >
+                    <div
+                        className="bg-white rounded-2xl border-2 border-[#E8A09A] w-full max-w-sm p-6 shadow-2xl relative text-center"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setCashWarning(null)
+                                setTimeout(() => cashInputRef.current?.focus(), 0)
+                            }}
+                            className="absolute left-4 top-4 p-1.5 rounded-lg hover:bg-[#FAF9F6] text-[#9A978F] hover:text-[#1A2D23] cursor-pointer"
+                        >
+                            <X className="w-4 h-4" />
+                        </button>
+
+                        <div className="w-12 h-12 rounded-full bg-[#FDEEEC] flex items-center justify-center mx-auto mb-3">
+                            <AlertTriangle className="w-6 h-6 text-[#C0392B]" />
+                        </div>
+                        <h3 className="text-base font-bold text-[#922B21] mb-1">المبلغ المدفوع أقل من قيمة الطلب</h3>
+                        <p className="text-xs text-[#7C7870] mb-4">
+                            في الدفع كاش يجب أن يكون المبلغ المدفوع مساوياً لقيمة الطلب أو أكبر منه.
+                        </p>
+
+                        <div className="rounded-xl bg-[#FAF9F6] border border-[#EAE8E2] p-3 mb-5 space-y-1.5 text-sm">
+                            <div className="flex items-center justify-between">
+                                <span className="text-[#5C5950] font-semibold">قيمة الطلب</span>
+                                <span className="font-bold text-[#1A2D23]">{cashWarning.total.toFixed(2)} ج.م</span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <span className="text-[#5C5950] font-semibold">المبلغ المدفوع</span>
+                                <span className="font-bold text-[#1A2D23]">{cashWarning.paid.toFixed(2)} ج.م</span>
+                            </div>
+                            <div className="flex items-center justify-between pt-1.5 border-t border-[#EAE8E2]">
+                                <span className="text-[#C0392B] font-bold">المبلغ الناقص</span>
+                                <span className="font-black text-[#C0392B]">{cashWarning.shortage.toFixed(2)} ج.م</span>
+                            </div>
+                        </div>
+
+                        <div className="flex gap-2.5">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setCashWarning(null)
+                                    setTimeout(() => cashInputRef.current?.focus(), 0)
+                                }}
+                                className="flex-1 py-2.5 rounded-xl font-bold text-sm text-white bg-[#C0392B] hover:bg-[#A93226] transition-colors cursor-pointer"
+                            >
+                                حسناً
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setPaidAmount(String(cashWarning.paid))
+                                    setPaymentType('آجل')
+                                    setCashWarning(null)
+                                }}
+                                className="flex-1 py-2.5 rounded-xl font-bold text-sm border border-[#E2E0DA] text-[#5C5950] hover:bg-[#FAF9F6] transition-colors cursor-pointer"
+                            >
+                                تحويل إلى آجل
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { usePage, router } from '@inertiajs/react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { SearchInput } from '../../shared/components'
+import { SearchInput, showConfirm } from '../../shared/components'
 import SupplierOrderRow from './components/SupplierOrderRow'
 import SupplierOrderDetailsModal, { buildSupplierPrintHTML } from './components/SupplierOrderDetailsModal'
 import EditSupplierOrderModal from './components/EditSupplierOrderModal'
@@ -188,8 +188,13 @@ export default function AllSupplierOrders({
         }
     }
 
-    const handleDelete = (orderId) => {
-        if (window.confirm('هل أنت متأكد من حذف طلب المورد هذا؟\n\nسيتم خصم كميات هذا الطلب من المخزن وحذف أي مديونية مسجلة له على حساب المورد.')) {
+    const handleDelete = async (orderId) => {
+        const ok = await showConfirm({
+            title: 'حذف طلب المورد',
+            message: 'هل أنت متأكد من حذف طلب المورد هذا؟\n\nسيتم خصم كميات هذا الطلب من المخزن وحذف أي مديونية مسجلة له على حساب المورد.',
+            confirmLabel: 'حذف',
+        })
+        if (ok) {
             deleteMutation.mutate(orderId)
         }
     }

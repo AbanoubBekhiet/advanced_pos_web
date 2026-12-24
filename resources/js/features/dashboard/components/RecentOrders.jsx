@@ -3,6 +3,7 @@ import { Link, router, usePage } from '@inertiajs/react'
 import OrderDetailsModal, { buildPrintHTML, silentPrint } from '../../orders/components/OrderDetailsModal'
 import DiscountModal from '../../orders/components/DiscountModal'
 import OrderRow from '../../orders/components/OrderRow'
+import { showConfirm } from '../../../shared/components'
 import api from '../../../shared/services/api'
 
 export default function RecentOrders({ recentOrders = [] }) {
@@ -32,7 +33,13 @@ export default function RecentOrders({ recentOrders = [] }) {
         const orderId = order.raw_id || order.id
         const orderLabel = order.id || `#ORD-${orderId}`
 
-        if (!window.confirm(`هل أنت متأكد من فتح الطلب (${orderLabel}) في شاشة المبيعات (POS) للتعديل؟\n\nسيتم إرجاع منتجات الطلب إلى الكاشير وإعادة ضبط الرصيد والمخزون لتتمكن من تعديل الطلب أو إعادة إنشائه من جديد.`)) {
+        const ok = await showConfirm({
+            title: 'فتح الطلب للتعديل',
+            message: `هل أنت متأكد من فتح الطلب (${orderLabel}) في شاشة المبيعات (POS) للتعديل؟\n\nسيتم إرجاع منتجات الطلب إلى الكاشير وإعادة ضبط الرصيد والمخزون لتتمكن من تعديل الطلب أو إعادة إنشائه من جديد.`,
+            confirmLabel: 'فتح للتعديل',
+            danger: false,
+        })
+        if (!ok) {
             return
         }
 
@@ -48,8 +55,13 @@ export default function RecentOrders({ recentOrders = [] }) {
         }
     }
 
-    const handleDelete = (orderId) => {
-        if (confirm('هل أنت متأكد من حذف هذا الطلب؟')) {
+    const handleDelete = async (orderId) => {
+        const ok = await showConfirm({
+            title: 'حذف الطلب',
+            message: 'هل أنت متأكد من حذف هذا الطلب؟ لا يمكن التراجع عن هذا الإجراء.',
+            confirmLabel: 'حذف',
+        })
+        if (ok) {
             router.delete(`/orders/${orderId}`, { preserveScroll: true })
         }
     }

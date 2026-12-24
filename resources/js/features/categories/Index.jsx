@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { SearchInput } from '../../shared/components'
+import { SearchInput, showConfirm } from '../../shared/components'
 import { Plus, Edit2, Trash2, X, Image as ImageIcon, UploadCloud } from 'lucide-react'
 import api, { getLogoUrl } from '../../shared/services/api'
 
@@ -128,8 +128,13 @@ export default function CategoriesIndex({ categories: initialCategories, filters
         updateMutation.mutate({ id: editingCategory.id, payload })
     }
 
-    const handleDelete = (id) => {
-        if (window.confirm('هل أنت متأكد من حذف هذا التصنيف؟')) {
+    const handleDelete = async (id) => {
+        const ok = await showConfirm({
+            title: 'حذف التصنيف',
+            message: 'هل أنت متأكد من حذف هذا التصنيف؟ لا يمكن التراجع عن هذا الإجراء.',
+            confirmLabel: 'حذف',
+        })
+        if (ok) {
             deleteMutation.mutate(id)
         }
     }

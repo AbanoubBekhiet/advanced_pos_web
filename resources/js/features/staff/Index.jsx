@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@inertiajs/react'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { SearchInput } from '../../shared/components'
+import { SearchInput, showConfirm } from '../../shared/components'
 import StaffFormModal from './StaffFormModal'
 import {
     Plus, Phone, Edit2, Trash2, X,
@@ -101,10 +101,15 @@ export default function StaffIndex() {
         },
     })
 
-    const handleDelete = (e, member) => {
+    const handleDelete = async (e, member) => {
         e.preventDefault()
         e.stopPropagation()
-        if (window.confirm(`هل أنت متأكد من حذف «${member.name}» وكل سجلاته نهائياً؟`)) {
+        const ok = await showConfirm({
+            title: 'حذف الموظف',
+            message: `هل أنت متأكد من حذف «${member.name}» وكل سجلاته نهائياً؟`,
+            confirmLabel: 'حذف',
+        })
+        if (ok) {
             deleteMutation.mutate(member.id)
         }
     }

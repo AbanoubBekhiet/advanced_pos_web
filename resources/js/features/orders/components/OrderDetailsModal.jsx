@@ -430,7 +430,13 @@ export function buildPrintHTML(order, appSettings = {}) {
     const products = order.products || order.items || [];
     const total = safeParseNumber(order.total || order.total_price || 0);
     const discount = safeParseNumber(order.discount || 0);
-    const net_total = safeParseNumber(order.net_total || order.total_price || 0);
+    const net_total = safeParseNumber(order.net_total ?? Math.max(0, total - discount));
+    const notes = String(order.notes ?? '').trim();
+    const safeNotes = notes
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     const paymentType = order.payment_type || '';
     const isDraft = Boolean(order.is_draft) || paymentType === 'مسودة' || id === 'مسودة';
     const paidAmount = isDraft ? 0 : safeParseNumber(order.paid_amount || 0);
@@ -571,6 +577,7 @@ export function buildPrintHTML(order, appSettings = {}) {
             ${finalBalanceHtml}
         </div>
         <div class="footer-note">شكراً لتعاملكم معنا</div>
+        ${safeNotes ? `<div style="margin-top:6px;padding:4px 6px;border:1px solid #000;border-radius:3px;font-size:10.5px;text-align:right;white-space:pre-wrap;word-break:break-word;"><strong>ملاحظة:</strong> ${safeNotes}</div>` : ''}
         </body></html>`;
     }
 
@@ -688,5 +695,6 @@ export function buildPrintHTML(order, appSettings = {}) {
         ${finalBalanceHtml}
     </div>
     <div class="footer">شكراً لتعاملكم معنا</div>
+    ${safeNotes ? `<div style="margin-top:14px;padding:8px 12px;border:1px solid #333;border-radius:6px;background:#faf9f6;font-size:12px;line-height:1.6;text-align:right;white-space:pre-wrap;word-break:break-word;"><strong>ملاحظة:</strong> ${safeNotes}</div>` : ''}
     </body></html>`;
 }

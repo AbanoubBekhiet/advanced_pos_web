@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { usePage } from '@inertiajs/react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { SearchInput } from '../../shared/components'
+import { SearchInput, showConfirm } from '../../shared/components'
 import OrderRow from './components/OrderRow'
 import OrderDetailsModal from './components/OrderDetailsModal'
 import { buildPrintHTML, silentPrint } from './components/OrderDetailsModal'
@@ -180,7 +180,13 @@ export default function OrdersIndex({
         const orderId = order.raw_id || order.id
         const orderLabel = order.id || `#ORD-${orderId}`
 
-        if (!window.confirm(`هل أنت متأكد من فتح الطلب (${orderLabel}) في شاشة المبيعات (POS) للتعديل؟\n\nسيتم إرجاع المنتجات إلى الكاشير وإعادة ضبط الرصيد والمخزون لتتمكن من تعديل الطلب أو إعادة إنشائه من جديد.`)) {
+        const ok = await showConfirm({
+            title: 'فتح الطلب للتعديل',
+            message: `هل أنت متأكد من فتح الطلب (${orderLabel}) في شاشة المبيعات (POS) للتعديل؟\n\nسيتم إرجاع المنتجات إلى الكاشير وإعادة ضبط الرصيد والمخزون لتتمكن من تعديل الطلب أو إعادة إنشائه من جديد.`,
+            confirmLabel: 'فتح للتعديل',
+            danger: false,
+        })
+        if (!ok) {
             return
         }
 
@@ -212,7 +218,12 @@ export default function OrdersIndex({
         const orderId = order.raw_id || order.id
         const orderLabel = order.id || `#ORD-${orderId}`
 
-        if (!window.confirm(`هل أنت متأكد من إرجاع الطلب (${orderLabel}) بالكامل؟\n\nسيتم إلغاء الطلب نهائياً كأن لم يكن، واسترجاع كافة الكميات للمخزن وضبط رصيد العميل.`)) {
+        const ok = await showConfirm({
+            title: 'إرجاع الطلب بالكامل',
+            message: `هل أنت متأكد من إرجاع الطلب (${orderLabel}) بالكامل؟\n\nسيتم إلغاء الطلب نهائياً كأن لم يكن، واسترجاع كافة الكميات للمخزن وضبط رصيد العميل.`,
+            confirmLabel: 'إرجاع بالكامل',
+        })
+        if (!ok) {
             return
         }
 
@@ -233,8 +244,13 @@ export default function OrdersIndex({
         }
     }
 
-    const handleDelete = (orderId) => {
-        if (window.confirm('هل أنت متأكد من حذف هذا الطلب؟')) {
+    const handleDelete = async (orderId) => {
+        const ok = await showConfirm({
+            title: 'حذف الطلب',
+            message: 'هل أنت متأكد من حذف هذا الطلب؟ لا يمكن التراجع عن هذا الإجراء.',
+            confirmLabel: 'حذف',
+        })
+        if (ok) {
             deleteMutation.mutate(orderId)
         }
     }
