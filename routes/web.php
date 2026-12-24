@@ -90,16 +90,25 @@ Route::get('/app-storage/{id}/{filename}', function ($id, $filename) {
 
 Route::get('/settings-logo', function () {
     $logoPath = \App\Models\Setting::where('key', 'receipt_logo')->value('value');
-    if (!$logoPath) abort(404);
-
     $disk = \Illuminate\Support\Facades\Storage::disk('public');
-    if (!$disk->exists($logoPath)) abort(404);
 
-    $file = $disk->get($logoPath);
-    $mime = $disk->mimeType($logoPath);
+    if ($logoPath && $disk->exists($logoPath)) {
+        $file = $disk->get($logoPath);
+        $mime = $disk->mimeType($logoPath);
 
-    return response($file, 200)
-        ->header('Content-Type', $mime)
-        ->header('Cache-Control', 'public, max-age=86400');
+        return response($file, 200)
+            ->header('Content-Type', $mime)
+            ->header('Cache-Control', 'public, max-age=86400');
+    }
+
+    if (file_exists(public_path('logo.jpeg'))) {
+        $file = file_get_contents(public_path('logo.jpeg'));
+        $mime = mime_content_type(public_path('logo.jpeg')) ?: 'image/jpeg';
+        return response($file, 200)
+            ->header('Content-Type', $mime)
+            ->header('Cache-Control', 'public, max-age=86400');
+    }
+
+    abort(404);
 })->name('settings.logo');
 

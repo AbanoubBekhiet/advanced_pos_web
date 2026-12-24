@@ -194,9 +194,9 @@ export default function CategoriesIndex({ categories: initialCategories, filters
                                         />
                                     ) : (
                                         <img
-                                            src={getLogoUrl()}
-                                            alt="logo"
-                                            className="w-14 h-14 rounded-xl object-contain border border-[#EAE8E2]"
+                                            src="/logo.jpeg"
+                                            alt={cat.name}
+                                            className="w-14 h-14 rounded-xl object-contain bg-white border border-[#EAE8E2] flex-shrink-0"
                                         />
                                     )}
                                     <div>

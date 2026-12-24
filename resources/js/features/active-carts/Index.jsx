@@ -740,9 +740,7 @@ export default function ActiveCartsIndex() {
                                                                 {product.image_url ? (
                                                                     <img src={product.image_url} alt={product.name} className="w-9 h-9 object-cover rounded-lg border border-[#EAE8E2] flex-shrink-0" />
                                                                 ) : (
-                                                                    <div className="w-9 h-9 bg-[#FAF9F6] rounded-lg border border-[#EAE8E2] flex items-center justify-center text-[#9A978F] flex-shrink-0">
-                                                                        <Package className="w-4 h-4 text-[#D5D2C4]" />
-                                                                    </div>
+                                                                    <img src="/logo.jpeg" alt={product.name} className="w-9 h-9 object-contain bg-white rounded-lg border border-[#EAE8E2] flex-shrink-0" />
                                                                 )}
                                                                 <div className="text-right min-w-0">
                                                                     <h5 className="font-bold text-xs text-[#1A2D23] truncate">{product.name}</h5>
@@ -806,9 +804,7 @@ export default function ActiveCartsIndex() {
                                                 {item.image_url ? (
                                                     <img src={item.image_url} alt={item.name} className="w-11 h-11 sm:w-14 sm:h-14 object-cover rounded-lg border border-[#EAE8E2] flex-shrink-0" />
                                                 ) : (
-                                                    <div className="w-11 h-11 sm:w-14 sm:h-14 bg-[#FAF9F6] rounded-lg border border-[#EAE8E2] flex items-center justify-center flex-shrink-0">
-                                                        <ImageIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[#D5D2C4]" />
-                                                    </div>
+                                                    <img src="/logo.jpeg" alt={item.name} className="w-11 h-11 sm:w-14 sm:h-14 object-contain bg-white rounded-lg border border-[#EAE8E2] flex-shrink-0" />
                                                 )}
                                                 <div className="flex-1 min-w-0 text-right">
                                                     <h4 className="font-bold text-xs sm:text-sm text-[#1A2D23] line-clamp-2 sm:truncate leading-snug">{item.name}</h4>

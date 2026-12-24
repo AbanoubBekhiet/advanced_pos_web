@@ -236,9 +236,9 @@ export default function HiddenProducts() {
                                                     />
                                                 ) : (
                                                     <img
-                                                        src={getLogoUrl()}
-                                                        alt="logo"
-                                                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-contain p-0.5 border border-[#EAE8E2] opacity-40 bg-[#EEF4F1] flex-shrink-0"
+                                                        src="/logo.jpeg"
+                                                        alt={product.name}
+                                                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-contain bg-white border border-[#EAE8E2] flex-shrink-0"
                                                     />
                                                 )}
                                                 <div className="min-w-0 flex-1">

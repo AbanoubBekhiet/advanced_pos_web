@@ -44,12 +44,7 @@ export default function ProductGridCard({
                 {product.image_url ? (
                     <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" />
                 ) : (
-                    <div className="text-center p-3">
-                        <div className="w-12 h-12 rounded-2xl bg-[#EEF4F1] text-[#2E5A44] font-black flex items-center justify-center mx-auto mb-1 text-lg">
-                            {product.name?.charAt(0) || 'P'}
-                        </div>
-                        <span className="text-[10px] font-bold text-[#9A978F]">{product.category_name || 'منتج طازج'}</span>
-                    </div>
+                    <img src="/logo.jpeg" alt={product.name} className="w-full h-full object-contain p-3 bg-white" />
                 )}
             </div>
 

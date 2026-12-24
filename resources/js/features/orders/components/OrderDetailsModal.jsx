@@ -217,18 +217,11 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, onDisc
                             </table>
                         </div>
                         <div className="flex flex-col items-end text-left w-[120px] shrink-0">
-                            {appSettings?.receipt_logo_url ? (
-                                <img
-                                    src={appSettings.receipt_logo_url}
-                                    alt="logo"
-                                    className="max-h-[90px] max-w-full object-contain mb-1"
-                                />
-                            ) : (
-                                <div className="w-14 h-14 rounded-full flex items-center justify-center text-white font-black text-xl mb-1 shadow"
-                                    style={{ background: 'linear-gradient(135deg, #559476, #2E5A44)' }}>
-                                    {(appSettings?.receipt_name || 'م').charAt(0).toUpperCase()}
-                                </div>
-                            )}
+                            <img
+                                src={appSettings?.receipt_logo_url || '/logo.jpeg'}
+                                alt="logo"
+                                className="max-h-[90px] max-w-full object-contain mb-1"
+                            />
                             {(appSettings?.phone1 || appSettings?.phone2) && (
                                 <div className="text-[11px] text-[#333] font-bold text-left leading-relaxed whitespace-pre-line mt-1">
                                     📞 {[appSettings.phone1, appSettings.phone2].filter(Boolean).join('\n📞 ')}
@@ -444,9 +437,7 @@ export function buildPrintHTML(order, appSettings = {}) {
     const creditUsed = parseFloat(order.credit_used || 0);
     const finalBalance = previousBalance + net_total - paidAmount;
 
-    const logoHtml = receipt_logo_url
-        ? `<img src="${receipt_logo_url}" alt="logo" />`
-        : '';
+    const logoHtml = `<img src="${receipt_logo_url || '/logo.jpeg'}" alt="logo" />`;
 
     const rows = products.map((p, idx) => {
         const qty = parseFloat(p.quantity || 0);

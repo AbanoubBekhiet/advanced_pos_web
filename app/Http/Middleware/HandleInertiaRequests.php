@@ -104,9 +104,13 @@ class HandleInertiaRequests extends Middleware
                 ? (int) $rawDefaultCustomerId
                 : null;
 
+            $receiptLogoUrl = ($receiptLogoVal && \Illuminate\Support\Facades\Storage::disk('public')->exists($receiptLogoVal))
+                ? route('settings.logo') . '?v=' . md5($receiptLogoVal)
+                : (file_exists(public_path('logo.jpeg')) ? '/logo.jpeg?v=' . filemtime(public_path('logo.jpeg')) : null);
+
             return [
                 'receipt_name'             => $receiptName,
-                'receipt_logo_url'         => $receiptLogoVal ? route('settings.logo') . '?v=' . md5($receiptLogoVal) : null,
+                'receipt_logo_url'         => $receiptLogoUrl,
                 'receipt_size'             => $receiptSize,
                 'default_printer'          => $defaultPrinter,
                 'printer_a4'               => $printerA4,
@@ -125,7 +129,7 @@ class HandleInertiaRequests extends Middleware
         } catch (\Exception $e) {
             return [
                 'receipt_name'             => 'أبو الدهب',
-                'receipt_logo_url'         => null,
+                'receipt_logo_url'         => file_exists(public_path('logo.jpeg')) ? '/logo.jpeg' : null,
                 'receipt_size'             => 'A4',
                 'default_printer'          => '',
                 'printer_a4'               => '',

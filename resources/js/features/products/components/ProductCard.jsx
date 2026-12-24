@@ -23,9 +23,9 @@ export default function ProductCard({ product, index, onAddToCart, onEdit, onDel
                         />
                     ) : (
                         <img
-                            src={getLogoUrl()}
-                            alt="logo"
-                            className="w-full h-full object-contain p-4 group-hover:scale-105 transition-transform duration-500"
+                            src="/logo.jpeg"
+                            alt={product.name}
+                            className="w-full h-full object-contain p-4 bg-white group-hover:scale-105 transition-transform duration-500"
                         />
                     )}
                 </div>

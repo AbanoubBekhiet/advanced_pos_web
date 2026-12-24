@@ -14,9 +14,13 @@ class SettingsController extends Controller
     {
         $receiptName    = Setting::get('receipt_name', 'أبو الدهب');
         $receiptLogoVal = Setting::get('receipt_logo');
-        $receiptLogoUrl = ($receiptLogoVal && Storage::disk('public')->exists($receiptLogoVal))
-            ? route($logoRouteName) . '?v=' . md5($receiptLogoVal)
-            : null;
+        if ($receiptLogoVal && Storage::disk('public')->exists($receiptLogoVal)) {
+            $receiptLogoUrl = route($logoRouteName) . '?v=' . md5($receiptLogoVal);
+        } elseif (file_exists(public_path('logo.jpeg'))) {
+            $receiptLogoUrl = '/logo.jpeg?v=' . filemtime(public_path('logo.jpeg'));
+        } else {
+            $receiptLogoUrl = null;
+        }
         $receiptSize    = Setting::get('receipt_size', 'A4');
         if (!in_array($receiptSize, ['A4', 'A5', '80mm'], true)) {
             $receiptSize = 'A4';
@@ -201,15 +205,24 @@ class SettingsController extends Controller
     public function getLogo()
     {
         $logoPath = Setting::get('receipt_logo');
-        if (!$logoPath || !Storage::disk('public')->exists($logoPath)) {
-            abort(404);
+        if ($logoPath && Storage::disk('public')->exists($logoPath)) {
+            $file = Storage::disk('public')->get($logoPath);
+            $mime = Storage::disk('public')->mimeType($logoPath);
+
+            return response($file, 200)
+                ->header('Content-Type', $mime)
+                ->header('Cache-Control', 'public, max-age=86400');
         }
 
-        $file = Storage::disk('public')->get($logoPath);
-        $mime = Storage::disk('public')->mimeType($logoPath);
+        if (file_exists(public_path('logo.jpeg'))) {
+            $file = file_get_contents(public_path('logo.jpeg'));
+            $mime = mime_content_type(public_path('logo.jpeg')) ?: 'image/jpeg';
 
-        return response($file, 200)
-            ->header('Content-Type', $mime)
-            ->header('Cache-Control', 'public, max-age=86400');
+            return response($file, 200)
+                ->header('Content-Type', $mime)
+                ->header('Cache-Control', 'public, max-age=86400');
+        }
+
+        abort(404);
     }
 }

@@ -232,7 +232,7 @@ export default function OffersIndex() {
                                         {offer.product_image_url ? (
                                             <img src={offer.product_image_url} alt="" className="w-full h-full object-cover" />
                                         ) : (
-                                            <img src={getLogoUrl()} alt="logo" className="w-full h-full object-contain p-2 opacity-40 bg-[#EEF4F1]" />
+                                            <img src="/logo.jpeg" alt="logo" className="w-full h-full object-contain bg-white" />
                                         )}
                                     </div>
                                     <div>
@@ -308,7 +308,7 @@ export default function OffersIndex() {
                                                 {selectedProduct.image_url ? (
                                                     <img src={selectedProduct.image_url} alt="" className="w-full h-full object-cover" />
                                                 ) : (
-                                                    <img src={getLogoUrl()} alt="logo" className="w-full h-full object-contain p-2 opacity-40 bg-[#EEF4F1]" />
+                                                    <img src="/logo.jpeg" alt="logo" className="w-full h-full object-contain bg-white" />
                                                 )}
                                             </div>
                                         </div>
@@ -341,7 +341,7 @@ export default function OffersIndex() {
                                                             {p.image_url ? (
                                                                 <img src={p.image_url} alt="" className="w-full h-full object-cover" />
                                                             ) : (
-                                                                <img src={getLogoUrl()} alt="logo" className="w-full h-full object-contain p-2 opacity-40 bg-[#EEF4F1]" />
+                                                                <img src="/logo.jpeg" alt="logo" className="w-full h-full object-contain bg-white" />
                                                             )}
                                                         </div>
                                                     </button>

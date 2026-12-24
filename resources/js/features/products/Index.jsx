@@ -894,10 +894,10 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                                     className="w-8 h-8 rounded-lg object-cover border border-[#EAE8E2] flex-shrink-0"
                                                 />
                                             ) : (
-                                                <img 
-                                                    src={getLogoUrl()} 
-                                                    alt="logo" 
-                                                    className="w-8 h-8 rounded-lg object-contain p-0.5 border border-[#EAE8E2] opacity-40 bg-[#EEF4F1] flex-shrink-0"
+                                                <img
+                                                    src="/logo.jpeg"
+                                                    alt={product.name}
+                                                    className="w-8 h-8 rounded-lg object-contain bg-white border border-[#EAE8E2] flex-shrink-0"
                                                 />
                                             )}
                                             <div className="min-w-0 flex-1">
@@ -1754,7 +1754,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                             {offerProduct.image_url ? (
                                 <img src={offerProduct.image_url} alt="" className="w-12 h-12 rounded-xl object-cover" />
                             ) : (
-                                <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center text-xl">📦</div>
+                                <img src="/logo.jpeg" alt={offerProduct.name} className="w-12 h-12 rounded-xl object-contain bg-white border border-[#EAE8E2] flex-shrink-0" />
                             )}
                             <div>
                                 <p className="text-sm font-bold text-[#1A2D23]">{offerProduct.name}</p>
