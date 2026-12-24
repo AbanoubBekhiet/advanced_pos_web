@@ -92,6 +92,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // POS Endpoints
         Route::get('/pos', [posController::class, 'apiPos']);
+        Route::get('/pos/barcode', [posController::class, 'apiFindByBarcode']);
         Route::get('/pos/customer-last-prices', [posController::class, 'apiCustomerLastPrices']);
         Route::get('/pos/active-cart', [posController::class, 'apiGetActiveCart']);
         Route::post('/pos/sync-cart', [posController::class, 'apiSyncCart']);
@@ -103,6 +104,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Products Management
         Route::get('/products/hidden', [ProductsController::class, 'apiHidden']);
+        Route::get('/products/generate-barcode', [ProductsController::class, 'generateBarcode']);
         Route::post('/products', [ProductsController::class, 'apiStore']);
         Route::post('/products/export', [ProductsController::class, 'exportExcel']);
         Route::post('/products/print', [ProductsController::class, 'printView']);

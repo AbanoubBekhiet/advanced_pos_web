@@ -190,6 +190,8 @@ const RENDER_SCALE = 3 // ~288dpi for crisp thermal/laser output
 
 const PAPER = {
     '80mm': { width: 80, height: null, margin: 2 },
+    '50x30mm': { width: 50, height: 30, margin: 1.5 },
+    '40x30mm': { width: 40, height: 30, margin: 1.5 },
     A5: { width: 148, height: 210, margin: 6 },
     A4: { width: 210, height: 297, margin: 8 },
 }
@@ -317,6 +319,57 @@ export async function printHtmlWithQz(html, { paperSize = 'A4', printerName = ''
         size: { width: paper.width, height: pageHeightMm, custom: paper.height == null },
         margins: { top: paper.margin, right: paper.margin, bottom: paper.margin, left: paper.margin },
         orientation: 'portrait',
+        rotation: 0,
+        scaleContent: true,
+        rasterize: false,
+        colorType: 'grayscale',
+        interpolation: 'bicubic',
+    })
+
+    await qz.print(
+        config,
+        images.map((c) => ({ type: 'pixel', format: 'image', flavor: 'base64', data: toBase64(c) }))
+    )
+    return printer
+}
+
+export async function printBarcodeWithQz(html, { paperSize = '80mm', printerName = '', copies = 1 } = {}) {
+    if (!isBrowser) throw new Error('QZ Tray متاح فقط في المتصفح')
+    await connectQz()
+
+    const printer = await resolvePrinter(printerName)
+    if (!printer) throw new Error('لا توجد طابعة متاحة على هذا الجهاز')
+
+    const sizeKey = PAPER[paperSize] ? paperSize : '80mm'
+    const paper = PAPER[sizeKey]
+    const contentWidthMm = paper.width - paper.margin * 2
+
+    const prepared = await inlineLogoImages(html)
+    const canvas = await renderHtmlToCanvas(prepared, contentWidthMm)
+    const mmPerPx = contentWidthMm / canvas.width
+
+    let pageHeightMm
+    let images
+
+    if (sizeKey === '50x30mm' || sizeKey === '40x30mm') {
+        pageHeightMm = paper.height
+        const contentHeightMm = paper.height - paper.margin * 2
+        images = sliceCanvas(canvas, Math.max(1, Math.floor(contentHeightMm / mmPerPx)))
+    } else if (paper.height == null) {
+        const contentHeightMm = canvas.height * mmPerPx
+        pageHeightMm = Math.max(36, Math.ceil(contentHeightMm + paper.margin * 2 + 2))
+        images = [canvas]
+    } else {
+        pageHeightMm = paper.height
+        const contentHeightMm = paper.height - paper.margin * 2
+        images = sliceCanvas(canvas, Math.max(1, Math.floor(contentHeightMm / mmPerPx)))
+    }
+
+    const config = qz.configs.create(printer, {
+        units: 'mm',
+        size: { width: paper.width, height: pageHeightMm, custom: paper.height == null || sizeKey === '50x30mm' || sizeKey === '40x30mm' },
+        margins: { top: paper.margin, right: paper.margin, bottom: paper.margin, left: paper.margin },
+        orientation: sizeKey === '50x30mm' || sizeKey === '40x30mm' ? 'landscape' : 'portrait',
         rotation: 0,
         scaleContent: true,
         rasterize: false,

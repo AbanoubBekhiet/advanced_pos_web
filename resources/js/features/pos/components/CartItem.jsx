@@ -63,10 +63,14 @@ export default function CartItem({
         ...(lastCustomerPrice !== null ? [{ key: 'last_customer', label: 'آخر بيع', value: lastCustomerPrice, meta: lastCustomerPriceInfo }] : []),
     ]
 
-    const activeTierLabel = (() => {
+    const activeTierBadge = (() => {
         const curr = parseFloat(item.price)
-        if (item.retail_price != null && Math.abs(curr - parseFloat(item.retail_price)) < 0.001 && Math.abs(curr - parseFloat(item.wholesale_price ?? item.price)) >= 0.001) return 'تجزئة'
-        if (item.super_wholesale_price != null && Math.abs(curr - parseFloat(item.super_wholesale_price)) < 0.001 && Math.abs(curr - parseFloat(item.wholesale_price ?? item.price)) >= 0.001) return 'ج.ج'
+        if (item.retail_price != null && Math.abs(curr - parseFloat(item.retail_price)) < 0.001 && Math.abs(curr - parseFloat(item.wholesale_price ?? item.price)) >= 0.001) {
+            return { label: 'تجزئة', cls: 'bg-[#EFF6FF] text-[#1D4ED8]' }
+        }
+        if (item.super_wholesale_price != null && Math.abs(curr - parseFloat(item.super_wholesale_price)) < 0.001 && Math.abs(curr - parseFloat(item.wholesale_price ?? item.price)) >= 0.001) {
+            return { label: 'ج.ج', cls: 'bg-[#F3E8FF] text-[#6B21A8]' }
+        }
         return null
     })()
 
@@ -281,9 +285,9 @@ export default function CartItem({
                             title="تعديل السعر أو اختيار فئة سعر"
                         >
                             <span>{parseFloat(item.price).toFixed(2)} ج</span>
-                            {activeTierLabel && (
-                                <span className="text-[9px] font-bold text-[#2E5A44] bg-[#EEF4F1] px-1 rounded">
-                                    {activeTierLabel}
+                            {activeTierBadge && (
+                                <span className={`text-[9px] font-bold px-1 rounded ${activeTierBadge.cls}`}>
+                                    {activeTierBadge.label}
                                 </span>
                             )}
                             {isBelowMin && (

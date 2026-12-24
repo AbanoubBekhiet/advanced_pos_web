@@ -72,12 +72,12 @@ export default function ProductCard({ product, index, onAddToCart, onEdit, onDel
 
                 {/* Extra price tiers & min price */}
                 {(product.retail_price != null || product.super_wholesale_price != null || product.app_price != null || product.min_price != null) && (
-                    <div className="mt-2 flex items-center justify-end gap-1 flex-wrap text-[10px] font-semibold">
+                    <div className="mt-2 flex items-center justify-end gap-1 flex-wrap text-[10px] font-bold">
                         {product.retail_price != null && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950]">تجزئة: {Number(product.retail_price).toFixed(2)}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8]">تجزئة: {Number(product.retail_price).toFixed(2)}</span>
                         )}
                         {product.super_wholesale_price != null && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950]">ج.ج: {Number(product.super_wholesale_price).toFixed(2)}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#F3E8FF] border border-[#E9D5FF] text-[#6B21A8]">ج.ج: {Number(product.super_wholesale_price).toFixed(2)}</span>
                         )}
                         {product.app_price != null && (
                             <span className="px-1.5 py-0.5 rounded bg-[#EEF4F1] border border-[#ADCBBB] text-[#2E5A44]">تطبيق: {Number(product.app_price).toFixed(2)}</span>

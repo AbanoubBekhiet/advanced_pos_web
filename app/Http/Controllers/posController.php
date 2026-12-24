@@ -26,6 +26,7 @@ class posController extends Controller
         $data = [
             'id'                      => $product->id,
             'name'                    => $product->name,
+            'barcode'                 => $product->barcode,
             'price'                   => $overridePrice !== null ? $overridePrice : $pricing['wholesale_price'],
             'wholesale_price'         => $pricing['wholesale_price'],
             'retail_price'            => $pricing['retail_price'],
@@ -113,7 +114,12 @@ class posController extends Controller
         $productQuery = Product::visible()->with(['category', 'media']);
 
         if ($request->filled('query')) {
-            $productQuery->where('name', 'like', '%' . $request->input('query') . '%');
+            $q = trim((string) $request->input('query'));
+            $normalizedQ = Product::normalizeBarcode($q) ?? $q;
+            $productQuery->where(function ($sub) use ($q, $normalizedQ) {
+                $sub->where('name', 'like', '%' . $q . '%')
+                    ->orWhere('barcode', 'like', '%' . $normalizedQ . '%');
+            });
         }
 
         if ($request->filled('category_id')) {
@@ -511,7 +517,12 @@ class posController extends Controller
         $productQuery = Product::visible()->with(['category', 'media']);
 
         if ($request->filled('query')) {
-            $productQuery->where('name', 'like', '%' . $request->input('query') . '%');
+            $q = trim((string) $request->input('query'));
+            $normalizedQ = Product::normalizeBarcode($q) ?? $q;
+            $productQuery->where(function ($sub) use ($q, $normalizedQ) {
+                $sub->where('name', 'like', '%' . $q . '%')
+                    ->orWhere('barcode', 'like', '%' . $normalizedQ . '%');
+            });
         }
 
         if ($request->filled('category_id')) {
@@ -537,6 +548,65 @@ class posController extends Controller
             'pendingCarts'   => $pendingCarts,
             'activeCart'     => $activeCartData['items'],
             'activeCustomer' => $activeCartData['customer'],
+        ]);
+    }
+
+    /**
+     * Find a single product by exact barcode (with AIM-prefix and UPC/EAN leading-zero fallbacks)
+     * for instant POS barcode scanner add-to-cart.
+     */
+    public function apiFindByBarcode(Request $request)
+    {
+        $code = Product::normalizeBarcode($request->input('code'));
+        $fallbackCode = Product::normalizeBarcode($request->input('fallback_code'));
+
+        if ($code === null && $fallbackCode === null) {
+            return response()->json([
+                'found'   => false,
+                'message' => 'يرجى مسح أو إدخال الباركود',
+            ], 422);
+        }
+
+        $candidates = [];
+        foreach ([$code, $fallbackCode] as $raw) {
+            if ($raw === null) {
+                continue;
+            }
+            $candidates[] = $raw;
+
+            $strippedAim = preg_replace('/^\][A-Za-z][0-9]/', '', $raw);
+            if ($strippedAim && $strippedAim !== $raw) {
+                $candidates[] = $strippedAim;
+            }
+
+            $base = $strippedAim ?: $raw;
+            if (preg_match('/^\d{12}$/', $base)) {
+                $candidates[] = '0' . $base;
+            } elseif (preg_match('/^0\d{12}$/', $base)) {
+                $candidates[] = substr($base, 1);
+            }
+        }
+
+        $candidates = array_values(array_unique(array_filter($candidates)));
+
+        $product = null;
+        foreach ($candidates as $candidate) {
+            $product = Product::visible()->with(['category', 'media'])->where('barcode', $candidate)->first();
+            if ($product) {
+                break;
+            }
+        }
+
+        if (!$product) {
+            return response()->json([
+                'found'   => false,
+                'message' => 'لا يوجد منتج بهذا الباركود',
+            ], 404);
+        }
+
+        return response()->json([
+            'found'   => true,
+            'product' => $this->formatPosProduct($product),
         ]);
     }
 

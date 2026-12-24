@@ -8,6 +8,7 @@ import PendingCartsPanel from './components/PendingCartsPanel'
 import CategoryFilter from '../products/components/CategoryFilter'
 import { Minimize2, ArrowLeft, RefreshCw, ShoppingBag, Printer, X, Check, AlertCircle, RotateCcw } from 'lucide-react'
 import { buildPrintHTML, silentPrint } from '../orders/components/OrderDetailsModal'
+import { useBarcodeScanner, playScanBeep, normalizeBarcode } from './hooks/useBarcodeScanner'
 import api, { isAdmin } from '../../shared/services/api'
 
 const PRICE_TIERS = [
@@ -294,6 +295,24 @@ export default function POSIndex({
 
     // Notification states
     const [notice, setNotice]                     = useState(null)
+    const [scanFeedback, setScanFeedback]         = useState(null)
+    const scanFeedbackTimeoutRef                  = useRef(null)
+    const autoMatchTimerRef                       = useRef(null)
+    const lastAutoHandledRef                      = useRef({ code: '', at: 0 })
+    const inFlightBarcodeRef                      = useRef({ code: '', at: 0 })
+
+    const showScanFeedback = useCallback((type, text, durationMs = 3500) => {
+        if (scanFeedbackTimeoutRef.current) clearTimeout(scanFeedbackTimeoutRef.current)
+        setScanFeedback({ type, text })
+        scanFeedbackTimeoutRef.current = setTimeout(() => setScanFeedback(null), durationMs)
+    }, [])
+
+    useEffect(() => {
+        return () => {
+            if (scanFeedbackTimeoutRef.current) clearTimeout(scanFeedbackTimeoutRef.current)
+            if (autoMatchTimerRef.current) clearTimeout(autoMatchTimerRef.current)
+        }
+    }, [])
 
     // Products filter state — typed search + selected category
     const [searchInput, setSearchInput]            = useState('')
@@ -910,6 +929,129 @@ export default function POSIndex({
     const isSaving = saveCartMutation.isPending || swapCartMutation.isPending || completeOrderMutation.isPending
     const cartItemCount = cart.reduce((s, i) => s + i.quantity, 0)
 
+    // ── Barcode scanner handler (global + search bar + auto exact match) ──
+    const lookupAndAddBarcode = async (rawCode, meta = {}) => {
+        if (isSaving || receipt) return
+
+        const code = normalizeBarcode(rawCode)
+        const fallbackCode = normalizeBarcode(meta.fallbackCode || rawCode)
+        if (!code && !fallbackCode) return
+
+        if (
+            !meta.explicitSubmit &&
+            inFlightBarcodeRef.current.code === code &&
+            Date.now() - inFlightBarcodeRef.current.at < 500
+        ) {
+            return
+        }
+        inFlightBarcodeRef.current = { code, at: Date.now() }
+
+        if (autoMatchTimerRef.current) {
+            clearTimeout(autoMatchTimerRef.current)
+            autoMatchTimerRef.current = null
+        }
+
+        if (meta.fromSearchInput && meta.isScannerBurst) {
+            setSearchInput('')
+            setAppliedSearch(prev => (prev.query ? { ...prev, query: '' } : prev))
+        }
+
+        try {
+            const res = await api.get('/pos/barcode', {
+                params: {
+                    code,
+                    fallback_code: fallbackCode && fallbackCode !== code ? fallbackCode : undefined,
+                },
+            })
+
+            if (res.data?.found && res.data?.product) {
+                lastAutoHandledRef.current = { code, at: Date.now() }
+                addToCart(res.data.product)
+                setSearchInput('')
+                setAppliedSearch(prev => (prev.query ? { ...prev, query: '' } : prev))
+                playScanBeep('success')
+                const msg = `تمت إضافة "${res.data.product.name}" (${res.data.product.barcode || code})`
+                setNotice({ type: 'success', text: msg })
+                showScanFeedback('success', msg, 3000)
+            }
+        } catch (err) {
+            const status = err?.response?.status
+            if (meta.silentOnMiss && status === 404) return
+
+            if (!status || (status !== 404 && status !== 422)) {
+                console.error('POS barcode lookup error:', err)
+                const serverErr = status
+                    ? `تعذر التحقق من الباركود (${status})`
+                    : 'تعذر الاتصال بالخادم للتحقق من الباركود'
+                playScanBeep('error')
+                setNotice({ type: 'error', text: serverErr })
+                showScanFeedback('error', serverErr, 4500)
+                return
+            }
+
+            const looksLikeCode = /^[A-Za-z0-9\-_.:/\[\]]{4,}$/.test(code) || /^\d{4,}$/.test(code)
+            if (meta.isScannerBurst || !meta.fromSearchInput || looksLikeCode) {
+                if (meta.fromSearchInput && (meta.isScannerBurst || looksLikeCode)) {
+                    setSearchInput('')
+                    setAppliedSearch(prev => (prev.query ? { ...prev, query: '' } : prev))
+                }
+                playScanBeep('error')
+                const errMsg = `لا يوجد منتج بالباركود: ${code}`
+                setNotice({ type: 'error', text: errMsg })
+                showScanFeedback('error', errMsg, 4500)
+                setTimeout(() => searchInputRef.current?.focus(), 0)
+            }
+        }
+    }
+
+    useBarcodeScanner({
+        enabled: !isSaving && !receipt && !showFullReturnModal,
+        searchInputRef,
+        onScan: lookupAndAddBarcode,
+    })
+
+    // Auto-detect exact barcode entered into search input (paste, IME, or scanners without Enter)
+    useEffect(() => {
+        if (isSaving || receipt || showFullReturnModal) return
+        const code = normalizeBarcode(searchInput)
+        if (!code || !/^[A-Za-z0-9\-_.:/\[\]]{4,}$/.test(code)) return
+
+        if (
+            lastAutoHandledRef.current.code === code &&
+            Date.now() - lastAutoHandledRef.current.at < 600
+        ) {
+            return
+        }
+
+        const localExact = allProducts.find(p => normalizeBarcode(p.barcode) === code)
+        if (localExact && code.length >= 6) {
+            lastAutoHandledRef.current = { code, at: Date.now() }
+            addToCart(localExact)
+            setSearchInput('')
+            setAppliedSearch(prev => (prev.query ? { ...prev, query: '' } : prev))
+            playScanBeep('success')
+            const msg = `تمت إضافة "${localExact.name}" (${localExact.barcode || code})`
+            setNotice({ type: 'success', text: msg })
+            showScanFeedback('success', msg, 3000)
+            return
+        }
+
+        if (code.length < 6) return
+
+        if (autoMatchTimerRef.current) clearTimeout(autoMatchTimerRef.current)
+        autoMatchTimerRef.current = setTimeout(() => {
+            lookupAndAddBarcode(code, {
+                fromSearchInput: true,
+                isScannerBurst: false,
+                silentOnMiss: true,
+            })
+        }, 200)
+
+        return () => {
+            if (autoMatchTimerRef.current) clearTimeout(autoMatchTimerRef.current)
+        }
+    }, [searchInput, allProducts, isSaving, receipt, showFullReturnModal])
+
     const handleDirectPrint = (receiptData, settings = {}) => {
         silentPrint((s) => buildPrintHTML(receiptData, s), settings)
     }
@@ -1138,11 +1280,26 @@ export default function POSIndex({
                         <SearchInput
                             inputRef={searchInputRef}
                             autoFocus
-                            placeholder="ابحث عن منتج... (F2)"
+                            placeholder="ابحث بالاسم أو امسح الباركود... (F2)"
                             value={searchInput}
                             onChange={(e) => setSearchInput(e.target.value)}
                             onKeyDown={handleSearchKeyDown}
                         />
+                        {scanFeedback && (
+                            <div
+                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold ${
+                                    scanFeedback.type === 'success'
+                                        ? 'bg-[#EAF6EE] border-[#B7E1C5] text-[#2E5A44]'
+                                        : 'bg-[#FDEEEC] border-[#F5C2C0] text-[#C0392B]'
+                                }`}
+                            >
+                                {scanFeedback.type === 'success'
+                                    ? <Check className="w-3.5 h-3.5 flex-shrink-0" />
+                                    : <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                                }
+                                <span className="truncate">{scanFeedback.text}</span>
+                            </div>
+                        )}
                         <CategoryFilter
                             categories={categories}
                             selected={appliedSearch.category_id || 'all'}

@@ -23,4 +23,10 @@ class Setting extends Model
     {
         static::updateOrCreate(['key' => $key], ['value' => $value]);
     }
+
+    public static function normalizeBarcodePaperSize(?string $value): string
+    {
+        $val = trim((string) $value);
+        return in_array($val, ['80mm', '50x30mm', '40x30mm', 'A5', 'A4'], true) ? $val : '80mm';
+    }
 }

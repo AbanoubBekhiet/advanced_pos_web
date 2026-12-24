@@ -1,18 +1,65 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppLayout from '../../shared/layouts/AppLayout'
-import { Button, SearchInput } from '../../shared/components'
+import { Button, SearchInput, BarcodeSvg } from '../../shared/components'
 import CategoryFilter from './components/CategoryFilter'
-import { Plus, Edit2, Trash2, X, Image as ImageIcon, UploadCloud, Info, Download, Tag, Printer, ChevronDown, Check, History, Truck, EyeOff } from 'lucide-react'
+import BarcodeModal from './components/BarcodeModal'
+import { Plus, Edit2, Trash2, X, Image as ImageIcon, UploadCloud, Info, Download, Tag, Printer, ChevronDown, Check, History, Truck, EyeOff, Barcode, Wand2 } from 'lucide-react'
 import api, { getLogoUrl } from '../../shared/services/api'
+
+function BarcodeField({ value, error, onChange, onGenerate, generating, compact = false }) {
+    return (
+        <div className={compact ? 'space-y-1.5' : 'space-y-2'}>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className={compact ? 'block text-xs font-semibold' : 'block text-sm font-semibold'} style={{ color: '#5C5950' }}>
+                    الباركود <span className="text-[10px] font-normal text-[#9A978F]">(اختياري — يُنشأ تلقائياً)</span>
+                </label>
+                <button
+                    type="button"
+                    onClick={onGenerate}
+                    disabled={generating}
+                    className="flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-[#EEF4F1] text-[#2E5A44] border border-[#ADCBBB] hover:bg-[#D5E6DC] transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                    <Wand2 className="w-3 h-3" />
+                    <span>{generating ? 'جاري التوليد...' : 'توليد باركود'}</span>
+                </button>
+            </div>
+            <div className={compact ? 'flex items-center gap-2' : 'space-y-2'}>
+                <input
+                    type="text"
+                    dir="ltr"
+                    placeholder="امسح الباركود أو اتركه فارغاً للتوليد التلقائي"
+                    value={value || ''}
+                    onChange={(e) => onChange(e.target.value)}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.preventDefault()
+                    }}
+                    className={`w-full px-3 ${compact ? 'py-2 text-xs' : 'py-2.5 text-sm'} rounded-xl font-mono transition-all focus:outline-none text-left`}
+                    style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
+                />
+                {compact && value && value.trim() && (
+                    <div className="px-2 py-1 bg-[#FAF9F6] border border-[#EAE8E2] rounded-xl flex-shrink-0 flex items-center justify-center">
+                        <BarcodeSvg code={value.trim()} height={22} showText={false} className="w-24" />
+                    </div>
+                )}
+            </div>
+            {error && <p className="text-xs text-[#C0392B]">{Array.isArray(error) ? error[0] : error}</p>}
+            {!compact && value && value.trim() && (
+                <div className="p-2.5 bg-[#FAF9F6] border border-[#EAE8E2] rounded-xl flex justify-center">
+                    <BarcodeSvg code={value.trim()} height={36} className="w-full max-w-[200px]" />
+                </div>
+            )}
+        </div>
+    )
+}
 
 function ProductPricingFields({ formData, setFormData, formErrors }) {
     return (
-        <div className="p-4 rounded-2xl border border-[#EAE8E2] bg-[#FAF9F6] space-y-3">
+        <div className="p-3 rounded-2xl border border-[#EAE8E2] bg-[#FAF9F6] space-y-2">
             <h4 className="text-xs font-bold text-[#1A2D23]">أسعار المنتج</h4>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                 <div>
-                    <label className="block text-xs font-bold mb-1 text-[#2E5A44]">سعر الجملة (الافتراضي) *</label>
+                    <label className="block text-[11px] font-bold mb-1 text-[#2E5A44] whitespace-nowrap">سعر الجملة *</label>
                     <input
                         type="number"
                         step="0.01"
@@ -25,7 +72,7 @@ function ProductPricingFields({ formData, setFormData, formErrors }) {
                             wholesale_price: e.target.value,
                             price: e.target.value,
                         }))}
-                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-bold bg-white border border-[#ADCBBB] text-[#1A2D23]"
+                        className="w-full px-2.5 py-1.5 rounded-xl text-sm transition-all focus:outline-none text-right font-bold bg-white border border-[#ADCBBB] text-[#1A2D23]"
                         required
                     />
                     {(formErrors.wholesale_price || formErrors.price) && (
@@ -33,7 +80,7 @@ function ProductPricingFields({ formData, setFormData, formErrors }) {
                     )}
                 </div>
                 <div>
-                    <label className="block text-xs font-semibold mb-1 text-[#5C5950]">سعر التجزئة</label>
+                    <label className="block text-[11px] font-bold mb-1 text-[#1D4ED8] whitespace-nowrap">سعر التجزئة</label>
                     <input
                         type="number"
                         step="0.01"
@@ -42,12 +89,12 @@ function ProductPricingFields({ formData, setFormData, formErrors }) {
                         value={formData.retail_price}
                         onWheel={(e) => e.target.blur()}
                         onChange={(e) => setFormData(prev => ({ ...prev, retail_price: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#E2E0DA] text-[#1A2D23]"
+                        className="w-full px-2.5 py-1.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-[#EFF6FF]/40 border border-[#BFDBFE] text-[#1A2D23]"
                     />
                     {formErrors.retail_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.retail_price}</p>}
                 </div>
                 <div>
-                    <label className="block text-xs font-semibold mb-1 text-[#5C5950]">سعر جملة الجملة</label>
+                    <label className="block text-[11px] font-bold mb-1 text-[#6B21A8] whitespace-nowrap">جملة الجملة</label>
                     <input
                         type="number"
                         step="0.01"
@@ -56,26 +103,26 @@ function ProductPricingFields({ formData, setFormData, formErrors }) {
                         value={formData.super_wholesale_price}
                         onWheel={(e) => e.target.blur()}
                         onChange={(e) => setFormData(prev => ({ ...prev, super_wholesale_price: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#E2E0DA] text-[#1A2D23]"
+                        className="w-full px-2.5 py-1.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-[#F3E8FF]/40 border border-[#E9D5FF] text-[#1A2D23]"
                     />
                     {formErrors.super_wholesale_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.super_wholesale_price}</p>}
                 </div>
                 <div>
-                    <label className="block text-xs font-semibold mb-1 text-[#5C5950]">سعر التطبيق</label>
+                    <label className="block text-[11px] font-semibold mb-1 text-[#5C5950] whitespace-nowrap">سعر التطبيق</label>
                     <input
                         type="number"
                         step="0.01"
                         min="0"
-                        placeholder="نفس سعر الجملة"
+                        placeholder="نفس الجملة"
                         value={formData.app_price}
                         onWheel={(e) => e.target.blur()}
                         onChange={(e) => setFormData(prev => ({ ...prev, app_price: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#E2E0DA] text-[#1A2D23]"
+                        className="w-full px-2.5 py-1.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#E2E0DA] text-[#1A2D23]"
                     />
                     {formErrors.app_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.app_price}</p>}
                 </div>
                 <div>
-                    <label className="block text-xs font-bold mb-1 text-[#C0392B]">أقل سعر بيع (حد أدنى)</label>
+                    <label className="block text-[11px] font-bold mb-1 text-[#C0392B] whitespace-nowrap">الحد الأدنى</label>
                     <input
                         type="number"
                         step="0.01"
@@ -84,12 +131,12 @@ function ProductPricingFields({ formData, setFormData, formErrors }) {
                         value={formData.min_price}
                         onWheel={(e) => e.target.blur()}
                         onChange={(e) => setFormData(prev => ({ ...prev, min_price: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#F5C2C0] text-[#1A2D23]"
+                        className="w-full px-2.5 py-1.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#F5C2C0] text-[#1A2D23]"
                     />
                     {formErrors.min_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.min_price}</p>}
                 </div>
                 <div>
-                    <label className="block text-xs font-semibold mb-1 text-[#5C5950]">سعر التكلفة</label>
+                    <label className="block text-[11px] font-semibold mb-1 text-[#5C5950] whitespace-nowrap">سعر التكلفة</label>
                     <input
                         type="number"
                         step="0.01"
@@ -98,7 +145,7 @@ function ProductPricingFields({ formData, setFormData, formErrors }) {
                         value={formData.cost_price}
                         onWheel={(e) => e.target.blur()}
                         onChange={(e) => setFormData(prev => ({ ...prev, cost_price: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#FDE68A] text-[#1A2D23]"
+                        className="w-full px-2.5 py-1.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium bg-white border border-[#FDE68A] text-[#1A2D23]"
                     />
                     {formErrors.cost_price && <p className="text-xs text-[#C0392B] mt-1">{formErrors.cost_price}</p>}
                 </div>
@@ -129,6 +176,8 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
     const [imagePreview, setImagePreview] = useState(null)
     const [isImportOpen, setIsImportOpen] = useState(false)
     const [importFile, setImportFile] = useState(null)
+    const [barcodeProduct, setBarcodeProduct] = useState(null)
+    const [generatingBarcode, setGeneratingBarcode] = useState(false)
     const [historyProduct, setHistoryProduct] = useState(null)
     const [supplyHistory, setSupplyHistory] = useState([])
     const [supplySummary, setSupplySummary] = useState(null)
@@ -236,6 +285,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
 
     const [formData, setFormData] = useState({
         name: '',
+        barcode: '',
         price: '',
         wholesale_price: '',
         retail_price: '',
@@ -497,10 +547,27 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
         }
     }
 
+    const handleGenerateBarcode = async () => {
+        if (generatingBarcode) return
+        setGeneratingBarcode(true)
+        try {
+            const res = await api.get('/products/generate-barcode')
+            if (res.data?.barcode) {
+                setFormData(prev => ({ ...prev, barcode: res.data.barcode }))
+                setFormErrors(prev => ({ ...prev, barcode: undefined }))
+            }
+        } catch (err) {
+            console.error('Failed to generate barcode', err)
+        } finally {
+            setGeneratingBarcode(false)
+        }
+    }
+
     const openAddModal = () => {
         setFormErrors({})
         setFormData({
             name: '',
+            barcode: '',
             price: '',
             wholesale_price: '',
             retail_price: '',
@@ -527,6 +594,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
         const wholesale = product.wholesale_price ?? product.price ?? ''
         setFormData({
             name: product.name,
+            barcode: product.barcode || '',
             price: wholesale,
             wholesale_price: wholesale,
             retail_price: product.retail_price ?? '',
@@ -600,8 +668,8 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
     }
 
     const downloadProductTemplate = () => {
-        const headers = ['name', 'price', 'cost_price', 'category', 'stock', 'unit', 'number_of_items_in_unit', 'description']
-        const sampleRow = ['منتج تجريبي', '150', '100', 'عام', '50', 'علبة', '12', 'وصف المنتج التجريبي']
+        const headers = ['name', 'barcode', 'price', 'cost_price', 'category', 'stock', 'unit', 'number_of_items_in_unit', 'description']
+        const sampleRow = ['منتج تجريبي', '', '150', '100', 'عام', '50', 'علبة', '12', 'وصف المنتج التجريبي']
         const csvContent = '\uFEFF' + [headers.join(','), sampleRow.join(',')].join('\n')
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
         const url = URL.createObjectURL(blob)
@@ -710,7 +778,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                 {/* Row 2: Search Input */}
                 <div className="w-full">
                     <SearchInput
-                        placeholder="البحث عن المنتجات..."
+                        placeholder="البحث عن المنتجات بالاسم أو الباركود..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         className="w-full sm:max-w-md"
@@ -801,6 +869,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                             <tr className="border-b border-[#EAE8E2]" style={{ backgroundColor: '#FAF9F6' }}>
                                 <th className="text-center text-[11px] sm:text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-1.5 sm:px-3 py-2 w-9 sm:w-14">#</th>
                                 <th className="text-right text-[11px] sm:text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-2 sm:px-5 py-2">المنتج</th>
+                                <th className="text-right text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-3 py-2 hidden md:table-cell">الباركود</th>
                                 <th className="text-right text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-5 py-2 hidden sm:table-cell">القسم</th>
                                 <th className="text-right text-[11px] sm:text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-2 sm:px-5 py-2 whitespace-nowrap">سعر البيع</th>
                                 <th className="text-right text-xs font-semibold text-[#9A978F] uppercase tracking-wider px-5 py-2 hidden lg:table-cell">سعر التكلفة</th>
@@ -863,6 +932,22 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                             </div>
                                         </div>
                                     </td>
+                                    <td className="px-3 py-1.5 hidden md:table-cell align-middle">
+                                        {product.barcode ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => setBarcodeProduct(product)}
+                                                title="عرض وطباعة الباركود"
+                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FAF9F6] border border-[#EAE8E2] hover:border-[#2E5A44] hover:bg-[#EEF4F1] text-[11px] font-mono font-bold text-[#1A2D23] transition-colors cursor-pointer"
+                                                dir="ltr"
+                                            >
+                                                <Barcode className="w-3 h-3 text-[#2E5A44]" />
+                                                <span>{product.barcode}</span>
+                                            </button>
+                                        ) : (
+                                            <span className="text-xs text-[#B8B5AE]">—</span>
+                                        )}
+                                    </td>
                                     <td className="px-5 py-1.5 text-sm text-[#7C7870] hidden sm:table-cell">{product.category_name}</td>
                                     <td className="px-2 sm:px-5 py-2 sm:py-1.5 align-middle">
                                         <div className="flex flex-col gap-0.5">
@@ -870,12 +955,12 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                                 {Number(product.wholesale_price ?? product.price ?? 0).toFixed(2)} ج
                                             </span>
                                             {(product.retail_price != null || product.super_wholesale_price != null || product.app_price != null || product.min_price != null) && (
-                                                <div className="flex items-center gap-1 flex-wrap text-[9px] sm:text-[10px] font-semibold">
+                                                <div className="flex items-center gap-1 flex-wrap text-[9px] sm:text-[10px] font-bold">
                                                     {product.retail_price != null && (
-                                                        <span className="px-1 sm:px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950] whitespace-nowrap">تجزئة: {Number(product.retail_price).toFixed(2)}</span>
+                                                        <span className="px-1 sm:px-1.5 py-0.5 rounded bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] whitespace-nowrap">تجزئة: {Number(product.retail_price).toFixed(2)}</span>
                                                     )}
                                                     {product.super_wholesale_price != null && (
-                                                        <span className="px-1 sm:px-1.5 py-0.5 rounded bg-[#FAF9F6] border border-[#EAE8E2] text-[#5C5950] whitespace-nowrap">ج.ج: {Number(product.super_wholesale_price).toFixed(2)}</span>
+                                                        <span className="px-1 sm:px-1.5 py-0.5 rounded bg-[#F3E8FF] border border-[#E9D5FF] text-[#6B21A8] whitespace-nowrap">ج.ج: {Number(product.super_wholesale_price).toFixed(2)}</span>
                                                     )}
                                                     {product.app_price != null && (
                                                         <span className="px-1 sm:px-1.5 py-0.5 rounded bg-[#EEF4F1] border border-[#ADCBBB] text-[#2E5A44] whitespace-nowrap">تطبيق: {Number(product.app_price).toFixed(2)}</span>
@@ -903,7 +988,16 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                         )}
                                     </td>
                                     <td className="px-1.5 sm:px-5 py-2 sm:py-1.5 text-left align-middle">
-                                        <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-1 sm:gap-1.5 max-w-[82px] sm:max-w-none mr-auto sm:mr-0">
+                                        <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-1 sm:gap-1.5 max-w-[100px] sm:max-w-none mr-auto sm:mr-0">
+                                            {product.barcode && (
+                                                <button
+                                                    onClick={() => setBarcodeProduct(product)}
+                                                    className="p-1 rounded-lg hover:bg-[#EEF4F1] text-[#7C7870] hover:text-[#2E5A44] transition-colors cursor-pointer"
+                                                    title="عرض وطباعة الباركود"
+                                                >
+                                                    <Barcode className="w-4 h-4" />
+                                                </button>
+                                            )}
                                             <button
                                                 onClick={() => openSupplyHistoryModal(product)}
                                                 className="p-1 rounded-lg hover:bg-blue-50 text-[#7C7870] hover:text-blue-700 transition-colors"
@@ -945,7 +1039,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                             ))}
                             {loadedProducts.length === 0 && (
                                 <tr>
-                                    <td colSpan="7" className="px-6 py-12 text-center text-sm font-semibold text-[#9A978F]">
+                                    <td colSpan="8" className="px-6 py-12 text-center text-sm font-semibold text-[#9A978F]">
                                         {isProductsLoading ? 'جاري تحميل المنتجات...' : 'لم يتم العثور على أي منتج مطابق للبحث'}
                                     </td>
                                 </tr>
@@ -1194,88 +1288,100 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
 
             {/* ADD MODAL with BLURRED BACKGROUND */}
             {isAddOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#FAF9F6]/70 backdrop-blur-md overflow-y-auto animate-fade-in">
-                    <div className="bg-white rounded-3xl border border-[#EAE8E2] w-full max-w-2xl p-6 sm:p-8 shadow-2xl relative">
+                <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 bg-[#FAF9F6]/70 backdrop-blur-md overflow-y-auto animate-fade-in">
+                    <div className="bg-white rounded-3xl border border-[#EAE8E2] w-full max-w-4xl p-4 sm:p-6 shadow-2xl relative my-auto max-h-[96vh] overflow-y-auto">
                         <button
                             onClick={() => setIsAddOpen(false)}
-                            className="absolute left-6 top-6 p-2 rounded-xl hover:bg-[#FAF9F6] text-[#9A978F] hover:text-[#1A2D23] transition-colors"
+                            className="absolute left-4 top-4 p-2 rounded-xl hover:bg-[#FAF9F6] text-[#9A978F] hover:text-[#1A2D23] transition-colors cursor-pointer"
                         >
                             <X className="w-5 h-5" />
                         </button>
 
-                        <h3 className="text-lg font-bold text-[#1A2D23] mb-6 text-right">إضافة منتج جديد</h3>
+                        <h3 className="text-base sm:text-lg font-bold text-[#1A2D23] mb-3.5 text-right">إضافة منتج جديد</h3>
 
-                        <form onSubmit={handleAddSubmit} className="space-y-5 text-right" dir="rtl">
-                            {/* Image Upload Zone */}
-                            <div>
-                                <label className="block text-sm font-semibold mb-2" style={{ color: '#5C5950' }}>صورة المنتج</label>
-                                <div className="flex items-center justify-center w-full">
-                                    <label className="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed rounded-2xl cursor-pointer hover:bg-[#FAF9F6] transition-colors" style={{ borderColor: '#E2E0DA' }}>
+                        <form onSubmit={handleAddSubmit} className="space-y-3 text-right" dir="rtl">
+                            {/* Top Row: Image + Name/Category/Barcode */}
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+                                <div className="sm:col-span-3">
+                                    <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>صورة المنتج</label>
+                                    <label className="flex flex-col items-center justify-center w-full h-[118px] border-2 border-dashed rounded-2xl cursor-pointer hover:bg-[#FAF9F6] transition-colors overflow-hidden p-1.5" style={{ borderColor: '#E2E0DA' }}>
                                         {imagePreview ? (
-                                            <img src={imagePreview} alt="Preview" className="w-full h-full object-cover rounded-2xl" />
+                                            <img src={imagePreview} alt="Preview" className="w-full h-full object-contain rounded-xl" />
                                         ) : (
-                                            <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                                                <UploadCloud className="w-8 h-8 text-[#9A978F] mb-2" />
-                                                <p className="text-xs font-semibold text-[#5C5950]">اضغط لرفع صورة المنتج</p>
-                                                <p className="text-[10px] text-[#B8B5AE] mt-1">PNG, JPG أو GIF بحد أقصى 2 ميجابايت</p>
+                                            <div className="flex flex-col items-center justify-center text-center">
+                                                <UploadCloud className="w-6 h-6 text-[#9A978F] mb-1" />
+                                                <p className="text-[11px] font-semibold text-[#5C5950]">رفع صورة</p>
+                                                <p className="text-[9px] text-[#B8B5AE] mt-0.5">PNG / JPG</p>
                                             </div>
                                         )}
                                         <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
                                     </label>
+                                    {formErrors.image && <p className="text-xs text-[#C0392B] mt-1">{formErrors.image}</p>}
                                 </div>
-                                {formErrors.image && <p className="text-xs text-[#C0392B] mt-1">{formErrors.image}</p>}
-                            </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div className="md:col-span-2">
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>اسم المنتج</label>
-                                    <input
-                                        type="text"
-                                        placeholder="مثال: سماد عضوي 10كجم"
-                                        value={formData.name}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
-                                        style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
-                                        required
+                                <div className="sm:col-span-9 flex flex-col justify-between gap-2.5">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                        <div className="sm:col-span-2">
+                                            <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>اسم المنتج *</label>
+                                            <input
+                                                type="text"
+                                                placeholder="مثال: سماد عضوي 10كجم"
+                                                value={formData.name}
+                                                onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                                                className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
+                                                style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
+                                                required
+                                            />
+                                            {formErrors.name && <p className="text-xs text-[#C0392B] mt-1">{formErrors.name}</p>}
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>القسم *</label>
+                                            <select
+                                                value={formData.category_id}
+                                                onChange={(e) => setFormData(prev => ({ ...prev, category_id: e.target.value }))}
+                                                className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium appearance-none"
+                                                style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
+                                                required
+                                            >
+                                                <option value="" disabled>اختر القسم</option>
+                                                {categories.map((cat) => (
+                                                    <option key={cat.id} value={cat.id}>{cat.name}</option>
+                                                ))}
+                                            </select>
+                                            {formErrors.category_id && <p className="text-xs text-[#C0392B] mt-1">{formErrors.category_id}</p>}
+                                        </div>
+                                    </div>
+
+                                    <BarcodeField
+                                        value={formData.barcode}
+                                        error={formErrors.barcode}
+                                        onChange={(val) => setFormData(prev => ({ ...prev, barcode: val }))}
+                                        onGenerate={handleGenerateBarcode}
+                                        generating={generatingBarcode}
+                                        compact
                                     />
-                                    {formErrors.name && <p className="text-xs text-[#C0392B] mt-1">{formErrors.name}</p>}
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>القسم</label>
-                                    <select
-                                        value={formData.category_id}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, category_id: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium appearance-none"
-                                        style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
-                                        required
-                                    >
-                                        <option value="" disabled>اختر القسم</option>
-                                        {categories.map((cat) => (
-                                            <option key={cat.id} value={cat.id}>{cat.name}</option>
-                                        ))}
-                                    </select>
-                                    {formErrors.category_id && <p className="text-xs text-[#C0392B] mt-1">{formErrors.category_id}</p>}
                                 </div>
                             </div>
 
-                            {/* Price row */}
+                            {/* Price row (all 6 prices visible in 1 row on desktop) */}
                             <ProductPricingFields formData={formData} setFormData={setFormData} formErrors={formErrors} />
+
                             {/* Stock / Unit / Items row */}
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                 <div>
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>الكمية المتوفرة</label>
+                                    <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>الكمية المتوفرة *</label>
                                     <input type="number" step="any" placeholder="0" value={formData.stock}
                                         onWheel={(e) => e.target.blur()}
                                         onChange={(e) => setFormData(prev => ({ ...prev, stock: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
+                                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
                                         style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }} required />
                                     {formErrors.stock && <p className="text-xs text-[#C0392B] mt-1">{formErrors.stock}</p>}
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>الوحدة</label>
+                                    <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>الوحدة *</label>
                                     <select value={formData.unit} onChange={(e) => setFormData(prev => ({ ...prev, unit: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium appearance-none"
+                                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium appearance-none"
                                         style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }} required>
                                         {['شكارة', 'علبة', 'كرتونة', 'شريط', 'دستة', 'لفة', 'قطعة'].map((u) => (
                                             <option key={u} value={u}>{u}</option>
@@ -1284,65 +1390,66 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                     {formErrors.unit && <p className="text-xs text-[#C0392B] mt-1">{formErrors.unit}</p>}
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>القطع داخل الوحدة</label>
+                                    <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>القطع داخل الوحدة *</label>
                                     <input type="number" placeholder="1" value={formData.number_of_items_in_unit}
                                         onWheel={(e) => e.target.blur()}
                                         onChange={(e) => setFormData(prev => ({ ...prev, number_of_items_in_unit: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
+                                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
                                         style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }} required />
                                     {formErrors.number_of_items_in_unit && <p className="text-xs text-[#C0392B] mt-1">{formErrors.number_of_items_in_unit}</p>}
                                 </div>
                             </div>
 
-                            <div>
-                                <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>الوصف</label>
-                                <textarea
-                                    placeholder="اكتب وصفاً مبسطاً للمنتج..."
-                                    value={formData.description}
-                                    onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
-                                    rows="3"
-                                    className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium resize-none"
-                                    style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
-                                />
-                                {formErrors.description && <p className="text-xs text-[#C0392B] mt-1">{formErrors.description}</p>}
-                            </div>
+                            {/* Description + App Specific Options side-by-side */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
+                                <div className="flex flex-col">
+                                    <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>الوصف</label>
+                                    <textarea
+                                        placeholder="اكتب وصفاً مبسطاً للمنتج..."
+                                        value={formData.description}
+                                        onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+                                        rows="2"
+                                        className="w-full flex-1 px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium resize-none"
+                                        style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
+                                    />
+                                    {formErrors.description && <p className="text-xs text-[#C0392B] mt-1">{formErrors.description}</p>}
+                                </div>
 
-                            {/* App Specific Options */}
-                            <div className="p-4 rounded-2xl border border-[#ADCBBB] bg-[#EBF5EF] space-y-3">
-                                <h4 className="text-xs font-bold text-[#2E5A44] flex items-center gap-1.5">
-                                    <span>إعدادات العرض والشراء على تطبيق الموبايل</span>
-                                </h4>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-                                    <label className="flex items-center gap-2 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={formData.is_available_on_app}
-                                            onChange={(e) => setFormData(prev => ({ ...prev, is_available_on_app: e.target.checked }))}
-                                            className="w-4 h-4 text-[#2E5A44] rounded focus:ring-0"
-                                        />
-                                        <span className="text-xs font-bold text-[#1A2D23]">متاح للعرض للعملاء على التطبيق</span>
-                                    </label>
+                                <div className="p-3 rounded-2xl border border-[#ADCBBB] bg-[#EBF5EF] flex flex-col justify-between gap-2">
+                                    <h4 className="text-xs font-bold text-[#2E5A44]">
+                                        إعدادات العرض على تطبيق الموبايل
+                                    </h4>
+                                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                                        <label className="flex items-center gap-2 cursor-pointer flex-shrink-0">
+                                            <input
+                                                type="checkbox"
+                                                checked={formData.is_available_on_app}
+                                                onChange={(e) => setFormData(prev => ({ ...prev, is_available_on_app: e.target.checked }))}
+                                                className="w-4 h-4 text-[#2E5A44] rounded focus:ring-0"
+                                            />
+                                            <span className="text-xs font-bold text-[#1A2D23] whitespace-nowrap">متاح على التطبيق</span>
+                                        </label>
 
-                                    <div>
-                                        <label className="block text-xs font-bold text-[#5C5950] mb-1">أقصى كمية مسموحة للشراء من التطبيق</label>
-                                        <input
-                                            type="number"
-                                            min="1"
-                                            placeholder="غير محدد (مفتوح)"
-                                            value={formData.max_app_order_quantity}
-                                            onChange={(e) => setFormData(prev => ({ ...prev, max_app_order_quantity: e.target.value }))}
-                                            className="w-full px-3 py-2 rounded-xl text-xs bg-white border border-[#EAE8E2]"
-                                        />
-                                        {formErrors.max_app_order_quantity && <p className="text-xs text-[#C0392B] mt-1">{formErrors.max_app_order_quantity}</p>}
+                                        <div className="flex-1 min-w-0">
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                placeholder="أقصى كمية بالتطبيق (مفتوح)"
+                                                value={formData.max_app_order_quantity}
+                                                onChange={(e) => setFormData(prev => ({ ...prev, max_app_order_quantity: e.target.value }))}
+                                                className="w-full px-3 py-1.5 rounded-xl text-xs bg-white border border-[#EAE8E2]"
+                                            />
+                                            {formErrors.max_app_order_quantity && <p className="text-xs text-[#C0392B] mt-1">{formErrors.max_app_order_quantity}</p>}
+                                        </div>
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="flex gap-3 pt-2">
+                            <div className="flex gap-3 pt-1">
                                 <button
                                     type="submit"
                                     disabled={addMutation.isPending}
-                                    className="flex-1 py-3 rounded-xl font-bold text-white transition-all hover:opacity-95 active:scale-95 shadow-md flex items-center justify-center gap-2"
+                                    className="flex-1 py-2.5 rounded-xl font-bold text-sm text-white transition-all hover:opacity-95 active:scale-95 shadow-md flex items-center justify-center gap-2 cursor-pointer"
                                     style={{ backgroundColor: '#2E5A44' }}
                                 >
                                     {addMutation.isPending ? 'جاري الحفظ...' : 'إضافة المنتج'}
@@ -1350,7 +1457,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                 <button
                                     type="button"
                                     onClick={() => setIsAddOpen(false)}
-                                    className="flex-1 py-3 rounded-xl font-bold transition-all hover:bg-[#EAE8E2] border border-[#E2E0DA]"
+                                    className="flex-1 py-2.5 rounded-xl font-bold text-sm transition-all hover:bg-[#EAE8E2] border border-[#E2E0DA] cursor-pointer"
                                     style={{ color: '#5C5950' }}
                                 >
                                     إلغاء
@@ -1363,110 +1470,113 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
 
             {/* EDIT MODAL with BLURRED BACKGROUND */}
             {editingProduct && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/40 backdrop-blur-sm overflow-y-auto animate-fade-in">
-                    <div className="bg-white rounded-3xl border border-[#EAE8E2] w-full max-w-2xl p-5 sm:p-8 shadow-2xl relative my-auto max-h-[92vh] overflow-y-auto">
+                <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-2 sm:p-4 bg-[#FAF9F6]/70 backdrop-blur-md overflow-y-auto animate-fade-in">
+                    <div className="bg-white rounded-3xl border border-[#EAE8E2] w-full max-w-4xl p-4 sm:p-6 shadow-2xl relative my-auto max-h-[96vh] overflow-y-auto">
                         <button
                             onClick={() => setEditingProduct(null)}
-                            className="absolute left-5 top-5 p-2 rounded-xl hover:bg-[#FAF9F6] text-[#9A978F] hover:text-[#1A2D23] transition-colors"
+                            className="absolute left-4 top-4 p-2 rounded-xl hover:bg-[#FAF9F6] text-[#9A978F] hover:text-[#1A2D23] transition-colors cursor-pointer"
                         >
                             <X className="w-5 h-5" />
                         </button>
 
-                        <div className="flex items-center justify-between mb-4 text-right" dir="rtl">
-                            <h3 className="text-lg font-bold text-[#1A2D23]">تعديل المنتج</h3>
-                            <span className="text-xs font-semibold text-[#7C7870] bg-[#FAF9F6] px-2.5 py-1 rounded-lg border border-[#EAE8E2] max-w-[200px] truncate">
+                        <div className="flex items-center justify-between mb-3.5 text-right pl-10" dir="rtl">
+                            <h3 className="text-base sm:text-lg font-bold text-[#1A2D23]">تعديل المنتج</h3>
+                            <span className="text-xs font-semibold text-[#7C7870] bg-[#FAF9F6] px-2.5 py-1 rounded-lg border border-[#EAE8E2] max-w-[260px] truncate">
                                 {editingProduct.name}
                             </span>
                         </div>
 
-                        <form onSubmit={handleEditSubmit} className="space-y-5 text-right" dir="rtl">
-                            {/* Product Image Header (Full Display + Mobile Friendly) */}
-                            <div>
-                                <label className="block text-xs sm:text-sm font-bold mb-2 text-[#5C5950]">صورة المنتج</label>
-                                <div className="relative group w-full h-44 sm:h-56 bg-[#FAF9F6] border-2 border-dashed border-[#D6D4CE] hover:border-[#2E5A44] rounded-2xl overflow-hidden transition-all flex flex-col items-center justify-center p-2">
-                                    {imagePreview ? (
-                                        <>
-                                            <img
-                                                src={imagePreview}
-                                                alt="Preview"
-                                                className="w-full h-full object-contain rounded-xl"
-                                            />
-                                            <label className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center cursor-pointer transition-opacity backdrop-blur-[2px]">
-                                                <div className="bg-white text-[#1A2D23] px-4 py-2 rounded-xl text-xs font-bold shadow-lg flex items-center gap-2 hover:bg-[#FAF9F6] active:scale-95 transition-transform">
-                                                    <UploadCloud className="w-4 h-4 text-[#2E5A44]" />
-                                                    تغيير صورة المنتج
+                        <form onSubmit={handleEditSubmit} className="space-y-3 text-right" dir="rtl">
+                            {/* Top Row: Image + Name/Category/Barcode */}
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+                                <div className="sm:col-span-3">
+                                    <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>صورة المنتج</label>
+                                    <label className="relative group flex flex-col items-center justify-center w-full h-[118px] border-2 border-dashed rounded-2xl cursor-pointer hover:bg-[#FAF9F6] transition-colors overflow-hidden p-1.5" style={{ borderColor: '#E2E0DA' }}>
+                                        {imagePreview ? (
+                                            <>
+                                                <img src={imagePreview} alt="Preview" className="w-full h-full object-contain rounded-xl" />
+                                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity backdrop-blur-[1px]">
+                                                    <span className="bg-white text-[#1A2D23] px-2.5 py-1 rounded-lg text-[10px] font-bold shadow flex items-center gap-1">
+                                                        <UploadCloud className="w-3 h-3 text-[#2E5A44]" />
+                                                        تغيير الصورة
+                                                    </span>
                                                 </div>
-                                                <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
-                                            </label>
-                                            {/* Mobile always-visible change button */}
-                                            <label className="sm:hidden absolute bottom-2 right-2 bg-white/95 text-[#1A2D23] px-3 py-1.5 rounded-lg text-[11px] font-bold shadow border border-[#EAE8E2] flex items-center gap-1.5 cursor-pointer active:scale-95">
-                                                <UploadCloud className="w-3.5 h-3.5 text-[#2E5A44]" />
-                                                تغيير الصورة
-                                                <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
-                                            </label>
-                                        </>
-                                    ) : (
-                                        <label className="w-full h-full flex flex-col items-center justify-center cursor-pointer p-4 text-center">
-                                            <UploadCloud className="w-9 h-9 text-[#9A978F] mb-2" />
-                                            <p className="text-xs font-bold text-[#2E5A44]">اضغط لإضافة أو تصوير صورة للمنتج</p>
-                                            <p className="text-[10px] text-[#9A978F] mt-1">تظهر بالكامل دون اقتصاص (PNG, JPG, WEBP)</p>
-                                            <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
-                                        </label>
-                                    )}
+                                            </>
+                                        ) : (
+                                            <div className="flex flex-col items-center justify-center text-center">
+                                                <UploadCloud className="w-6 h-6 text-[#9A978F] mb-1" />
+                                                <p className="text-[11px] font-semibold text-[#5C5950]">رفع صورة</p>
+                                                <p className="text-[9px] text-[#B8B5AE] mt-0.5">PNG / JPG</p>
+                                            </div>
+                                        )}
+                                        <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
+                                    </label>
+                                    {formErrors.image && <p className="text-xs text-[#C0392B] mt-1">{formErrors.image}</p>}
                                 </div>
-                                {formErrors.image && <p className="text-xs text-[#C0392B] mt-1">{formErrors.image}</p>}
-                            </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div className="md:col-span-2">
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>اسم المنتج</label>
-                                    <input
-                                        type="text"
-                                        placeholder="مثال: سماد عضوي 10كجم"
-                                        value={formData.name}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
-                                        style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
-                                        required
+                                <div className="sm:col-span-9 flex flex-col justify-between gap-2.5">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                        <div className="sm:col-span-2">
+                                            <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>اسم المنتج *</label>
+                                            <input
+                                                type="text"
+                                                placeholder="مثال: سماد عضوي 10كجم"
+                                                value={formData.name}
+                                                onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                                                className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
+                                                style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
+                                                required
+                                            />
+                                            {formErrors.name && <p className="text-xs text-[#C0392B] mt-1">{formErrors.name}</p>}
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>القسم *</label>
+                                            <select
+                                                value={formData.category_id}
+                                                onChange={(e) => setFormData(prev => ({ ...prev, category_id: e.target.value }))}
+                                                className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium appearance-none"
+                                                style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
+                                                required
+                                            >
+                                                <option value="" disabled>اختر القسم</option>
+                                                {categories.map((cat) => (
+                                                    <option key={cat.id} value={cat.id}>{cat.name}</option>
+                                                ))}
+                                            </select>
+                                            {formErrors.category_id && <p className="text-xs text-[#C0392B] mt-1">{formErrors.category_id}</p>}
+                                        </div>
+                                    </div>
+
+                                    <BarcodeField
+                                        value={formData.barcode}
+                                        error={formErrors.barcode}
+                                        onChange={(val) => setFormData(prev => ({ ...prev, barcode: val }))}
+                                        onGenerate={handleGenerateBarcode}
+                                        generating={generatingBarcode}
+                                        compact
                                     />
-                                    {formErrors.name && <p className="text-xs text-[#C0392B] mt-1">{formErrors.name}</p>}
-                                </div>
-
-                                <div>
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>القسم</label>
-                                    <select
-                                        value={formData.category_id}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, category_id: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium appearance-none"
-                                        style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
-                                        required
-                                    >
-                                        <option value="" disabled>اختر القسم</option>
-                                        {categories.map((cat) => (
-                                            <option key={cat.id} value={cat.id}>{cat.name}</option>
-                                        ))}
-                                    </select>
-                                    {formErrors.category_id && <p className="text-xs text-[#C0392B] mt-1">{formErrors.category_id}</p>}
                                 </div>
                             </div>
 
-                            {/* Price row */}
+                            {/* Price row (all 6 prices visible in 1 row on desktop) */}
                             <ProductPricingFields formData={formData} setFormData={setFormData} formErrors={formErrors} />
+
                             {/* Stock / Unit / Items row */}
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                 <div>
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>الكمية المتوفرة</label>
+                                    <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>الكمية المتوفرة *</label>
                                     <input type="number" step="any" placeholder="0" value={formData.stock}
                                         onWheel={(e) => e.target.blur()}
                                         onChange={(e) => setFormData(prev => ({ ...prev, stock: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
+                                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
                                         style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }} required />
                                     {formErrors.stock && <p className="text-xs text-[#C0392B] mt-1">{formErrors.stock}</p>}
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>الوحدة</label>
+                                    <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>الوحدة *</label>
                                     <select value={formData.unit} onChange={(e) => setFormData(prev => ({ ...prev, unit: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium appearance-none"
+                                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium appearance-none"
                                         style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }} required>
                                         {['شكارة', 'علبة', 'كرتونة', 'شريط', 'دستة', 'لفة', 'قطعة'].map((u) => (
                                             <option key={u} value={u}>{u}</option>
@@ -1475,65 +1585,66 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                     {formErrors.unit && <p className="text-xs text-[#C0392B] mt-1">{formErrors.unit}</p>}
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>القطع داخل الوحدة</label>
+                                    <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>القطع داخل الوحدة *</label>
                                     <input type="number" placeholder="1" value={formData.number_of_items_in_unit}
                                         onWheel={(e) => e.target.blur()}
                                         onChange={(e) => setFormData(prev => ({ ...prev, number_of_items_in_unit: e.target.value }))}
-                                        className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
+                                        className="w-full px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium"
                                         style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }} required />
                                     {formErrors.number_of_items_in_unit && <p className="text-xs text-[#C0392B] mt-1">{formErrors.number_of_items_in_unit}</p>}
                                 </div>
                             </div>
 
-                            <div>
-                                <label className="block text-sm font-semibold mb-1.5" style={{ color: '#5C5950' }}>الوصف</label>
-                                <textarea
-                                    placeholder="اكتب وصفاً مبسطاً للمنتج..."
-                                    value={formData.description}
-                                    onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
-                                    rows="3"
-                                    className="w-full px-4 py-2.5 rounded-xl text-sm transition-all focus:outline-none text-right font-medium resize-none"
-                                    style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
-                                />
-                                {formErrors.description && <p className="text-xs text-[#C0392B] mt-1">{formErrors.description}</p>}
-                            </div>
+                            {/* Description + App Specific Options side-by-side */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
+                                <div className="flex flex-col">
+                                    <label className="block text-xs font-semibold mb-1" style={{ color: '#5C5950' }}>الوصف</label>
+                                    <textarea
+                                        placeholder="اكتب وصفاً مبسطاً للمنتج..."
+                                        value={formData.description}
+                                        onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
+                                        rows="2"
+                                        className="w-full flex-1 px-3 py-2 rounded-xl text-sm transition-all focus:outline-none text-right font-medium resize-none"
+                                        style={{ backgroundColor: '#F4F3EF', border: '1px solid #E2E0DA', color: '#1A2D23' }}
+                                    />
+                                    {formErrors.description && <p className="text-xs text-[#C0392B] mt-1">{formErrors.description}</p>}
+                                </div>
 
-                            {/* App Specific Options */}
-                            <div className="p-4 rounded-2xl border border-[#ADCBBB] bg-[#EBF5EF] space-y-3">
-                                <h4 className="text-xs font-bold text-[#2E5A44] flex items-center gap-1.5">
-                                    <span>إعدادات العرض والشراء على تطبيق الموبايل</span>
-                                </h4>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-                                    <label className="flex items-center gap-2 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={formData.is_available_on_app}
-                                            onChange={(e) => setFormData(prev => ({ ...prev, is_available_on_app: e.target.checked }))}
-                                            className="w-4 h-4 text-[#2E5A44] rounded focus:ring-0"
-                                        />
-                                        <span className="text-xs font-bold text-[#1A2D23]">متاح للعرض للعملاء على التطبيق</span>
-                                    </label>
+                                <div className="p-3 rounded-2xl border border-[#ADCBBB] bg-[#EBF5EF] flex flex-col justify-between gap-2">
+                                    <h4 className="text-xs font-bold text-[#2E5A44]">
+                                        إعدادات العرض على تطبيق الموبايل
+                                    </h4>
+                                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                                        <label className="flex items-center gap-2 cursor-pointer flex-shrink-0">
+                                            <input
+                                                type="checkbox"
+                                                checked={formData.is_available_on_app}
+                                                onChange={(e) => setFormData(prev => ({ ...prev, is_available_on_app: e.target.checked }))}
+                                                className="w-4 h-4 text-[#2E5A44] rounded focus:ring-0"
+                                            />
+                                            <span className="text-xs font-bold text-[#1A2D23] whitespace-nowrap">متاح على التطبيق</span>
+                                        </label>
 
-                                    <div>
-                                        <label className="block text-xs font-bold text-[#5C5950] mb-1">أقصى كمية مسموحة للشراء من التطبيق</label>
-                                        <input
-                                            type="number"
-                                            min="1"
-                                            placeholder="غير محدد (مفتوح)"
-                                            value={formData.max_app_order_quantity}
-                                            onChange={(e) => setFormData(prev => ({ ...prev, max_app_order_quantity: e.target.value }))}
-                                            className="w-full px-3 py-2 rounded-xl text-xs bg-white border border-[#EAE8E2]"
-                                        />
-                                        {formErrors.max_app_order_quantity && <p className="text-xs text-[#C0392B] mt-1">{formErrors.max_app_order_quantity}</p>}
+                                        <div className="flex-1 min-w-0">
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                placeholder="أقصى كمية بالتطبيق (مفتوح)"
+                                                value={formData.max_app_order_quantity}
+                                                onChange={(e) => setFormData(prev => ({ ...prev, max_app_order_quantity: e.target.value }))}
+                                                className="w-full px-3 py-1.5 rounded-xl text-xs bg-white border border-[#EAE8E2]"
+                                            />
+                                            {formErrors.max_app_order_quantity && <p className="text-xs text-[#C0392B] mt-1">{formErrors.max_app_order_quantity}</p>}
+                                        </div>
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="flex gap-3 pt-2">
+                            <div className="flex gap-3 pt-1">
                                 <button
                                     type="submit"
                                     disabled={editMutation.isPending}
-                                    className="flex-1 py-3 rounded-xl font-bold text-white transition-all hover:opacity-95 active:scale-95 shadow-md flex items-center justify-center gap-2"
+                                    className="flex-1 py-2.5 rounded-xl font-bold text-sm text-white transition-all hover:opacity-95 active:scale-95 shadow-md flex items-center justify-center gap-2 cursor-pointer"
                                     style={{ backgroundColor: '#2E5A44' }}
                                 >
                                     {editMutation.isPending ? 'جاري الحفظ...' : 'تعديل المنتج'}
@@ -1541,7 +1652,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                 <button
                                     type="button"
                                     onClick={() => setEditingProduct(null)}
-                                    className="flex-1 py-3 rounded-xl font-bold transition-all hover:bg-[#EAE8E2] border border-[#E2E0DA]"
+                                    className="flex-1 py-2.5 rounded-xl font-bold text-sm transition-all hover:bg-[#EAE8E2] border border-[#E2E0DA] cursor-pointer"
                                     style={{ color: '#5C5950' }}
                                 >
                                     إلغاء
@@ -1575,7 +1686,7 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                                     يرجى حفظ ملف الإكسل بصيغة <strong>CSV (Comma Delimited)</strong>. أسماء الأعمدة في الصف الأول بالإنجليزية حسب أسماء الجدول في قاعدة البيانات:
                                 </p>
                                 <div className="bg-[#EEF4F1] p-3 rounded-lg border border-[#ADCBBB] text-xs font-mono text-[#2E5A44] text-center select-all block overflow-x-auto whitespace-nowrap dir-ltr">
-                                    name, price, cost_price, category, stock, unit, number_of_items_in_unit, description
+                                    name, barcode, price, cost_price, category, stock, unit, number_of_items_in_unit, description
                                 </div>
                                 <p className="text-[10px] text-[#9A978F]">
                                     * أعمدة "name" و "price" و "category" مطلوبة أساسياً (ويمكن استخدام المسميات بالعربية: الاسم، السعر، التصنيف).
@@ -1861,6 +1972,11 @@ export default function ProductsIndex({ products: initialProducts, total_count: 
                     </div>
                 </div>
             )}
+
+            <BarcodeModal
+                product={barcodeProduct}
+                onClose={() => setBarcodeProduct(null)}
+            />
 
         </AppLayout>
     )

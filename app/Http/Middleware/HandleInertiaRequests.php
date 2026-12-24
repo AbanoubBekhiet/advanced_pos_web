@@ -66,6 +66,8 @@ class HandleInertiaRequests extends Middleware
                 'printer_a4',
                 'printer_a5',
                 'printer_80mm',
+                'default_barcode_printer',
+                'barcode_paper_size',
                 'phone1',
                 'phone2',
                 'pos_default_payment_type',
@@ -85,6 +87,8 @@ class HandleInertiaRequests extends Middleware
             $printerA4 = $settings->get('printer_a4') ?? '';
             $printerA5 = $settings->get('printer_a5') ?? '';
             $printer80mm = $settings->get('printer_80mm') ?? '';
+            $defaultBarcodePrinter = $settings->get('default_barcode_printer') ?? '';
+            $barcodePaperSize = \App\Models\Setting::normalizeBarcodePaperSize($settings->get('barcode_paper_size', '80mm'));
             $phone1 = $settings->get('phone1') ?? '';
             $phone2 = $settings->get('phone2') ?? '';
             $posDefaultPaymentType = in_array($settings->get('pos_default_payment_type'), ['كاش', 'آجل'], true)
@@ -108,6 +112,8 @@ class HandleInertiaRequests extends Middleware
                 'printer_a4'               => $printerA4,
                 'printer_a5'               => $printerA5,
                 'printer_80mm'             => $printer80mm,
+                'default_barcode_printer'  => $defaultBarcodePrinter,
+                'barcode_paper_size'       => $barcodePaperSize,
                 'phone1'                   => $phone1,
                 'phone2'                   => $phone2,
                 'pos_default_payment_type' => $posDefaultPaymentType,
@@ -125,6 +131,8 @@ class HandleInertiaRequests extends Middleware
                 'printer_a4'               => '',
                 'printer_a5'               => '',
                 'printer_80mm'             => '',
+                'default_barcode_printer'  => '',
+                'barcode_paper_size'       => '80mm',
                 'phone1'                   => '',
                 'phone2'                   => '',
                 'pos_default_payment_type' => 'آجل',

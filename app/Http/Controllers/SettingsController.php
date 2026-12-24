@@ -21,12 +21,14 @@ class SettingsController extends Controller
         if (!in_array($receiptSize, ['A4', 'A5', '80mm'], true)) {
             $receiptSize = 'A4';
         }
-        $defaultPrinter = Setting::get('default_printer', '') ?? '';
-        $printerA4      = Setting::get('printer_a4', '') ?? '';
-        $printerA5      = Setting::get('printer_a5', '') ?? '';
-        $printer80mm    = Setting::get('printer_80mm', '') ?? '';
-        $phone1         = Setting::get('phone1', '');
-        $phone2         = Setting::get('phone2', '');
+        $defaultPrinter        = Setting::get('default_printer', '') ?? '';
+        $printerA4             = Setting::get('printer_a4', '') ?? '';
+        $printerA5             = Setting::get('printer_a5', '') ?? '';
+        $printer80mm           = Setting::get('printer_80mm', '') ?? '';
+        $defaultBarcodePrinter = Setting::get('default_barcode_printer', '') ?? '';
+        $barcodePaperSize      = Setting::normalizeBarcodePaperSize(Setting::get('barcode_paper_size', '80mm'));
+        $phone1                = Setting::get('phone1', '');
+        $phone2                = Setting::get('phone2', '');
 
         $paymentType = Setting::get('pos_default_payment_type', 'آجل');
         if (!in_array($paymentType, ['كاش', 'آجل'], true)) {
@@ -51,6 +53,8 @@ class SettingsController extends Controller
             'printer_a4'               => $printerA4,
             'printer_a5'               => $printerA5,
             'printer_80mm'             => $printer80mm,
+            'default_barcode_printer'  => $defaultBarcodePrinter,
+            'barcode_paper_size'       => $barcodePaperSize,
             'phone1'                   => $phone1,
             'phone2'                   => $phone2,
             'pos_default_payment_type' => $paymentType,
@@ -71,6 +75,8 @@ class SettingsController extends Controller
             'printer_a4'               => 'nullable|string|max:255',
             'printer_a5'               => 'nullable|string|max:255',
             'printer_80mm'             => 'nullable|string|max:255',
+            'default_barcode_printer'  => 'nullable|string|max:255',
+            'barcode_paper_size'       => 'nullable|string|in:80mm,50x30mm,40x30mm,A5,A4',
             'phone1'                   => 'nullable|string|max:30',
             'phone2'                   => 'nullable|string|max:30',
             'pos_default_payment_type' => 'nullable|in:كاش,آجل',
@@ -87,6 +93,12 @@ class SettingsController extends Controller
             if ($request->has($printerKey)) {
                 Setting::set($printerKey, trim((string) ($request->input($printerKey) ?? '')));
             }
+        }
+        if ($request->has('default_barcode_printer')) {
+            Setting::set('default_barcode_printer', trim((string) ($request->input('default_barcode_printer') ?? '')));
+        }
+        if ($request->has('barcode_paper_size')) {
+            Setting::set('barcode_paper_size', Setting::normalizeBarcodePaperSize($request->input('barcode_paper_size')));
         }
         if ($request->has('default_printer')) {
             $printerName = trim((string) ($request->input('default_printer') ?? ''));

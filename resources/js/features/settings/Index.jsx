@@ -6,10 +6,11 @@ import {
     Store, Save, UploadCloud, X, CheckCircle, AlertCircle,
     Image as ImageIcon, Phone, ShoppingBag, Banknote, CreditCard,
     TrendingUp, User, Search, ChevronDown, Printer, FileText, RefreshCw,
-    Download, Wifi, WifiOff
+    Download, Wifi, WifiOff, Barcode
 } from 'lucide-react'
 import api from '../../shared/services/api'
-import { discoverQzPrinters, printHtmlWithQz, resolvePrintTarget, QZ_CERTIFICATE_DOWNLOAD_URL } from '../../shared/services/qzTray'
+import { discoverQzPrinters, printHtmlWithQz, printBarcodeWithQz, resolvePrintTarget, QZ_CERTIFICATE_DOWNLOAD_URL } from '../../shared/services/qzTray'
+import { buildBarcodeLabelsHTML } from '../products/components/BarcodeModal'
 
 function buildTestReceiptHTML(size, storeName) {
     const width = size === '80mm' ? '76mm' : '100%'
@@ -67,6 +68,7 @@ export default function SettingsIndex({
     const printers = qzState?.printers || []
     const qzConnected = !!qzState?.connected
     const [isTestPrinting, setIsTestPrinting] = useState(false)
+    const [isTestBarcodePrinting, setIsTestBarcodePrinting] = useState(false)
 
     const settings = settingsData
 
@@ -78,6 +80,8 @@ export default function SettingsIndex({
     const [printerA4, setPrinterA4]           = useState(settings.printer_a4 || '')
     const [printerA5, setPrinterA5]           = useState(settings.printer_a5 || '')
     const [printer80mm, setPrinter80mm]       = useState(settings.printer_80mm || '')
+    const [defaultBarcodePrinter, setDefaultBarcodePrinter] = useState(settings.default_barcode_printer || '')
+    const [barcodePaperSize, setBarcodePaperSize]           = useState(settings.barcode_paper_size || '80mm')
     const [logoFile, setLogoFile]       = useState(null)
     const [logoPreview, setLogoPreview] = useState(settings.receipt_logo_url || null)
     const [logoRemoved, setLogoRemoved] = useState(false)
@@ -107,6 +111,8 @@ export default function SettingsIndex({
             setPrinterA4(settingsData.printer_a4 || '')
             setPrinterA5(settingsData.printer_a5 || '')
             setPrinter80mm(settingsData.printer_80mm || '')
+            setDefaultBarcodePrinter(settingsData.default_barcode_printer || '')
+            setBarcodePaperSize(settingsData.barcode_paper_size || '80mm')
             setDefaultPaymentType(settingsData.pos_default_payment_type || 'آجل')
             setDefaultPriceTier(settingsData.pos_default_price_tier || 'wholesale')
             setShowProfit(Boolean(settingsData.pos_show_profit))
@@ -147,6 +153,8 @@ export default function SettingsIndex({
                 setPrinterA4(data.settings.printer_a4 || '')
                 setPrinterA5(data.settings.printer_a5 || '')
                 setPrinter80mm(data.settings.printer_80mm || '')
+                setDefaultBarcodePrinter(data.settings.default_barcode_printer || '')
+                setBarcodePaperSize(data.settings.barcode_paper_size || '80mm')
                 setLogoPreview(data.settings.receipt_logo_url || null)
                 setDefaultPaymentType(data.settings.pos_default_payment_type || 'آجل')
                 setDefaultPriceTier(data.settings.pos_default_price_tier || 'wholesale')
@@ -191,6 +199,8 @@ export default function SettingsIndex({
         formData.append('printer_a4', printerA4 || '')
         formData.append('printer_a5', printerA5 || '')
         formData.append('printer_80mm', printer80mm || '')
+        formData.append('default_barcode_printer', defaultBarcodePrinter || '')
+        formData.append('barcode_paper_size', barcodePaperSize || '80mm')
         formData.append('default_printer', activeMappedPrinter || '')
         formData.append('phone1', phone1)
         formData.append('phone2', phone2)
@@ -574,6 +584,112 @@ export default function SettingsIndex({
                                         شغّل برنامج QZ Tray على هذا الجهاز ثم اضغط «تحديث الطابعات» لعرض الطابعات المتصلة واختيارها لكل مقاس.
                                     </div>
                                 )}
+                            </div>
+                        </div>
+
+                        {/* Divider */}
+                        <div style={{ borderTop: '1px solid #EAE8E2' }} />
+
+                        {/* Barcode Printer & Paper Size */}
+                        <div className="rounded-xl p-4 border border-[#EAE8E2] bg-[#FAF9F6] space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <label className="flex items-center gap-2 text-sm font-bold" style={{ color: '#1A2D23' }}>
+                                        <Barcode className="w-4 h-4" style={{ color: '#2E5A44' }} />
+                                        طابعة الباركود الافتراضية ومقاس الورق
+                                    </label>
+                                    <p className="text-xs mt-1" style={{ color: '#9A978F' }}>
+                                        تُستخدم لطباعة ملصقات الباركود للمنتجات عبر QZ Tray
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={!qzConnected || isTestBarcodePrinting}
+                                    onClick={async () => {
+                                        setIsTestBarcodePrinting(true)
+                                        try {
+                                            const html = buildBarcodeLabelsHTML(
+                                                {
+                                                    name: receiptName ? `منتج تجريبي - ${receiptName}` : 'منتج تجريبي',
+                                                    barcode: '2000000000018',
+                                                    price: 100,
+                                                    unit: 'قطعة',
+                                                },
+                                                1,
+                                                barcodePaperSize
+                                            )
+                                            const used = await printBarcodeWithQz(html, {
+                                                paperSize: barcodePaperSize,
+                                                printerName: defaultBarcodePrinter,
+                                                copies: 1,
+                                            })
+                                            setAlert({
+                                                type: 'success',
+                                                message: `تم إرسال طباعة باركود تجريبي (${barcodePaperSize}) إلى: ${used}`,
+                                            })
+                                        } catch (e) {
+                                            setAlert({ type: 'error', message: `فشلت طباعة الباركود التجريبي: ${e?.message || e}` })
+                                        } finally {
+                                            setIsTestBarcodePrinting(false)
+                                        }
+                                    }}
+                                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#2E5A44] text-white disabled:opacity-50 cursor-pointer"
+                                >
+                                    <Barcode className="w-3.5 h-3.5" />
+                                    {isTestBarcodePrinting ? 'جاري الطباعة...' : 'طباعة باركود تجريبي'}
+                                </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-bold mb-1.5" style={{ color: '#1A2D23' }}>
+                                        طابعة الباركود الافتراضية
+                                    </label>
+                                    <select
+                                        value={defaultBarcodePrinter}
+                                        onChange={(e) => setDefaultBarcodePrinter(e.target.value)}
+                                        className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold bg-white outline-none cursor-pointer"
+                                        style={{ border: '1px solid #DCDAD3', color: '#1A2D23' }}
+                                    >
+                                        <option value="">طابعة النظام الافتراضية (تلقائي)</option>
+                                        {defaultBarcodePrinter && !printers.some((p) => p.name === defaultBarcodePrinter) && (
+                                            <option value={defaultBarcodePrinter}>
+                                                {defaultBarcodePrinter} (غير متصلة حالياً)
+                                            </option>
+                                        )}
+                                        {printers.map((p) => (
+                                            <option key={p.name} value={p.name}>
+                                                {p.name}{p.is_system_default ? ' (افتراضي النظام)' : ''}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {defaultBarcodePrinter && qzConnected && !printers.some((p) => p.name === defaultBarcodePrinter) && (
+                                        <p className="text-[11px] font-semibold mt-1.5" style={{ color: '#8A5A00' }}>
+                                            الطابعة «{defaultBarcodePrinter}» غير متصلة حالياً بهذا الجهاز.
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-bold mb-1.5" style={{ color: '#1A2D23' }}>
+                                        مقاس ورق طابعة الباركود
+                                    </label>
+                                    <select
+                                        value={barcodePaperSize}
+                                        onChange={(e) => setBarcodePaperSize(e.target.value)}
+                                        className="w-full px-3 py-2.5 rounded-xl text-sm font-semibold bg-white outline-none cursor-pointer"
+                                        style={{ border: '1px solid #DCDAD3', color: '#1A2D23' }}
+                                    >
+                                        <option value="80mm">رول حراري 80 مللي (الافتراضي)</option>
+                                        <option value="50x30mm">ملصق 50 × 30 مللي</option>
+                                        <option value="40x30mm">ملصق 40 × 30 مللي</option>
+                                        <option value="A5">ورق A5 (148 × 210 مم)</option>
+                                        <option value="A4">ورق A4 (210 × 297 مم)</option>
+                                    </select>
+                                    <p className="text-[11px] mt-1.5" style={{ color: '#9A978F' }}>
+                                        المقاس الافتراضي لطابعة الباركود مضبوط على 80 مللي
+                                    </p>
+                                </div>
                             </div>
                         </div>
                     </div>
